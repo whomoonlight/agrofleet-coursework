@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+.vs/
+.DS_Store
+.env
+*.db
+*.db-shm
+*.db-wal
+*.apk
+*.aab
+*.p12
+*.keystore
+*.app/
+artifacts/
