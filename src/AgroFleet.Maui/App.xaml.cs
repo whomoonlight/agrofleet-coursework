@@ -6,7 +6,13 @@ public partial class App : Microsoft.Maui.Controls.Application
     {
         InitializeComponent();
         this.services = services;
-        UserAppTheme = AppTheme.Light;
+        ApplyTheme();
     }
+    internal void ApplyTheme() => UserAppTheme = Preferences.Default.Get("agro.theme",0) switch
+    {
+        1 => AppTheme.Dark,
+        2 => AppTheme.Unspecified,
+        _ => AppTheme.Light
+    };
     protected override Window CreateWindow(IActivationState? activationState) => new(services.GetRequiredService<AppShell>());
 }

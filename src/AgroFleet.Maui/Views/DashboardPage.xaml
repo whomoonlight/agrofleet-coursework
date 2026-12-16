@@ -11,12 +11,12 @@
           <Button Text="Обновить показатели" Command="{Binding RefreshCommand}" HorizontalOptions="Start" Margin="0,8,0,0"/>
         </VerticalStackLayout>
       </Border>
-      <Label Text="{Binding Status}" TextColor="#9B2721"/>
+      <Label Text="{Binding Status}" TextColor="{AppThemeBinding Light=#9B2721, Dark=#FFA8A3}"/>
       <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
         <FlexLayout Grid.ColumnSpan="2" Wrap="Wrap" BindableLayout.ItemsSource="{Binding Metrics}" JustifyContent="SpaceBetween">
           <BindableLayout.ItemTemplate>
             <DataTemplate x:DataType="vm:Metric">
-              <Border FlexLayout.Basis="48%" Margin="0,0,0,10" Padding="12" BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12">
+              <Border FlexLayout.Basis="48%" Margin="0,0,0,10" Padding="12" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}" Stroke="{AppThemeBinding Light=#CCDAD0, Dark=#395346}" StrokeShape="RoundRectangle 12">
                 <VerticalStackLayout Spacing="5">
                   <Label Text="{Binding Label}" Style="{StaticResource MutedText}" FontAttributes="Bold" FontSize="11"/>
                   <Label Text="{Binding Value}" FontSize="24" FontAttributes="Bold"/>
@@ -31,11 +31,11 @@
       <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Notices}">
         <BindableLayout.ItemTemplate>
           <DataTemplate x:DataType="vm:Metric">
-            <Border Padding="12" BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 11">
+            <Border Padding="12" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}" Stroke="{AppThemeBinding Light=#CCDAD0, Dark=#395346}" StrokeShape="RoundRectangle 11">
               <VerticalStackLayout Spacing="3">
                 <Label Text="{Binding Label}" FontAttributes="Bold"/>
                 <Label Text="{Binding Value}"/>
-                <Label Text="{Binding Detail}" TextColor="{StaticResource Green}"/>
+                <Label Text="{Binding Detail}" TextColor="{AppThemeBinding Light=#185641, Dark=#26684A}"/>
               </VerticalStackLayout>
             </Border>
           </DataTemplate>

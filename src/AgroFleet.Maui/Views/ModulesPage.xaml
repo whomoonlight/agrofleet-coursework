@@ -9,7 +9,7 @@
     <CollectionView x:Name="Menu" Grid.Row="1">
       <CollectionView.ItemTemplate>
         <DataTemplate x:DataType="vm:Card">
-          <Border Padding="12" Margin="0,0,0,8" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 10" BackgroundColor="White">
+          <Border Padding="12" Margin="0,0,0,8" Stroke="{AppThemeBinding Light=#CCDAD0, Dark=#395346}" StrokeShape="RoundRectangle 10" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <VerticalStackLayout Spacing="3">
                 <Label Text="{Binding Title}" FontAttributes="Bold" FontSize="17"/>

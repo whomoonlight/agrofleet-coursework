@@ -37,6 +37,7 @@ public partial class ModulesPage : ContentPage
                 Shell.SetNavBarIsVisible(page,true);
                 return Shell.Current.Navigation.PushAsync(page);
             }));
+        cards.Add(Section("QR и поиск машины","Сканировать QR, загрузить изображение или найти по номеру",vm.LocateMachine));
         cards.Add(Section("Календарь ТО","Назначения и регламентные даты по месяцам", () => OpenOverview(true)));
         cards.Add(Section("Уведомления","Сроки, неисправности и минимальные остатки", () => OpenOverview(false)));
         cards.Add(Section("Аналитика","Расходы по месяцам", async () =>
@@ -50,6 +51,13 @@ public partial class ModulesPage : ContentPage
         cards.Add(Section("Импорт техники", "Проверка, просмотр и загрузка CSV", Import));
         cards.Add(Section("Резервная копия", "Сохранение и восстановление учебной базы", Backup));
         cards.Add(Section("Организация", "Название в заголовке отчётов", Organization));
+        cards.Add(Section("Настройки","Тема, напоминания и информация о подключении",async ()=>
+        {
+            await vm.Refresh();
+            var page=new SettingsPage(vm);
+            Shell.SetNavBarIsVisible(page,true);
+            await Shell.Current.Navigation.PushAsync(page);
+        }));
         cards.Add(Section("Подключение","Сервер и учётная запись",vm.Connect));
         cards.Add(Section("Синхронизация","Отправить очередь и получить текущие данные",() => vm.Synchronize()));
         cards.Add(Section("Принять серверную версию","Разрешение конфликта локальной копии",() => vm.Synchronize(true)));
@@ -113,6 +121,7 @@ public partial class ModulesPage : ContentPage
             var path = Path.Combine(FileSystem.CacheDirectory,$"AgroFleet-{DateTime.Now:yyyyMMdd-HHmmss}.json");
             await File.WriteAllTextAsync(path,JsonSerializer.Serialize(PortableData.MakeBackup(vm.State)));
             Preferences.Default.Set("agro.backup-date",DateTimeOffset.Now.ToString("g"));
+            vm.AddNotice("Резервная копия","Создана копия учебной базы и её вложений.");
             await Share.Default.RequestAsync(new ShareFileRequest("Резервная копия AgroFleet",new ShareFile(path,"application/json")));
         }
         else if (mode == "Восстановить из файла")
@@ -120,7 +129,7 @@ public partial class ModulesPage : ContentPage
             var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle="Выберите резервную копию AgroFleet" });
             if (file is null) return;
             await using var stream = await file.OpenReadAsync();
-            var backup = JsonSerializer.Deserialize<BackupEnvelope>(await PortableData.ReadText(stream,PortableData.Limit + 8*1024*1024))
+            var backup = JsonSerializer.Deserialize<BackupEnvelope>(await PortableData.ReadText(stream,PortableData.Limit * 4/3 + 1024))
                 ?? throw new AgroFleet.Domain.RuleViolation("Некорректный файл копии.");
             var snapshot = PortableData.OpenBackup(backup);
             if (!await shell.DisplayAlertAsync("Восстановить базу?", $"Дата копии {backup.Created:g}, машин {snapshot.Machines.Count}. " +

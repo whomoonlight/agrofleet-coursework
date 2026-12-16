@@ -1,9 +1,9 @@
 <Shell xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
        xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
        x:Class="AgroFleet.Maui.AppShell" FlyoutBehavior="Disabled"
-       Shell.BackgroundColor="#F1F4EE" Shell.ForegroundColor="#1D3329" Shell.TitleColor="#1D3329"
-       Shell.TabBarBackgroundColor="#F1F4EE" Shell.TabBarTitleColor="#185641"
-       Shell.TabBarUnselectedColor="#52675D">
+       Shell.BackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}" Shell.ForegroundColor="{AppThemeBinding Light=#1D3329, Dark=#E0EEE7}" Shell.TitleColor="{AppThemeBinding Light=#1D3329, Dark=#E0EEE7}"
+       Shell.TabBarBackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}" Shell.TabBarTitleColor="{AppThemeBinding Light=#185641, Dark=#92E5AF}"
+       Shell.TabBarUnselectedColor="{AppThemeBinding Light=#52675D, Dark=#ABC6B9}">
   <TabBar>
     <ShellContent x:Name="Summary" Title="Обзор" Route="dashboard"/>
     <ShellContent x:Name="Fleet" Title="Техника" Route="equipment"/>

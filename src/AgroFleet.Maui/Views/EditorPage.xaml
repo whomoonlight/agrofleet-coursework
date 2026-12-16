@@ -7,7 +7,7 @@
         <DataTemplate x:DataType="vm:Field">
           <VerticalStackLayout Padding="0,6" Spacing="4">
             <Label Text="{Binding Title}" FontAttributes="Bold"/>
-            <Border Stroke="{StaticResource Line}" BackgroundColor="White" StrokeShape="RoundRectangle 8" Padding="6,0">
+            <Border Stroke="{AppThemeBinding Light=#CCDAD0, Dark=#395346}" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}" StrokeShape="RoundRectangle 8" Padding="6,0">
               <Grid>
                 <Entry IsVisible="{Binding IsText}" Text="{Binding Text}" IsPassword="{Binding IsPassword}" MinimumHeightRequest="46"/>
                 <Picker IsVisible="{Binding IsChoice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}"
@@ -19,7 +19,7 @@
       </CollectionView.ItemTemplate>
     </CollectionView>
     <VerticalStackLayout Grid.Row="2" Spacing="5">
-      <Label Text="{Binding Error}" TextColor="#9B2721"/>
+      <Label Text="{Binding Error}" TextColor="{AppThemeBinding Light=#9B2721, Dark=#FFA8A3}"/>
       <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
         <Button Text="Отмена" Style="{StaticResource Secondary}" Command="{Binding CancelCommand}"/>
         <Button Grid.Column="1" Text="Сохранить" Command="{Binding SaveCommand}"/>

@@ -20,6 +20,10 @@ public sealed class FleetClient
     private string? role;
     private string? user;
     public bool OnlineMode => endpoint != null;
+    public string? Role => role;
+    public string Scope => endpoint is null ? "demo" : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{endpoint}|{user}")))[..16];
+    public string ConnectionStatus => endpoint is null ? "Учебная база на устройстве." :
+        $"Сервер: {endpoint}\nПоследний обмен: {Preferences.Default.Get("agro.last-sync."+Scope,"ещё не выполнен")}";
     public bool CanManage => !OnlineMode || role is "Admin" or "Engineer";
     public DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
 
@@ -82,6 +86,7 @@ public sealed class FleetClient
             await SecureStorage.SetAsync("agro.session", session.Token);
             Preferences.Set("agro.endpoint", root); Preferences.Set("agro.user", login); Preferences.Set("agro.role", session.Role);
             endpoint = root; token = session.Token; role = session.Role; user = login; local = store;
+            Preferences.Default.Set("agro.last-sync."+Scope,DateTimeOffset.Now.ToString("g"));
         }
         finally { mutex.Release(); }
     }
@@ -107,22 +112,28 @@ public sealed class FleetClient
                         throw new RuleViolation("Есть конфликт версий. Очередь сохранена. Можно принять версию сервера после подтверждения.");
                     if (!response.IsSuccessStatusCode)
                         throw new RuleViolation($"Сервер отклонил операцию (HTTP {(int)response.StatusCode}). Очередь сохранена.");
+                    var receipt=await response.Content.ReadFromJsonAsync<Receipt>();
+                    if (receipt?.Id!=operation.Id || receipt.Revision!=operation.ExpectedRevision+1)
+                        throw new RuleViolation("Ответ сервера не соответствует операции. Очередь сохранена.");
                     await store.Acknowledge(operation.Id);
                     sent++;
                 }
             }
-            var state = await Fetch(endpoint,token);
+            long? after = !acceptServer && sent==0 ? (await store.Read()).Revision : null;
+            var state = await Fetch(endpoint,token,after);
             if (state is not null) await store.ReplaceWith(state, acceptServer);
+            Preferences.Default.Set("agro.last-sync."+Scope,DateTimeOffset.Now.ToString("g"));
             return sent;
         }
         finally { mutex.Release(); }
     }
 
-    private async Task<Fleet?> Fetch(string url, string jwt)
+    private async Task<Fleet?> Fetch(string url, string jwt, long? after=null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, url + "/fleet");
+        using var request = new HttpRequestMessage(HttpMethod.Get, url + "/fleet" + (after is long v ? $"?after={v}" : ""));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
         using var response = await http.SendAsync(request);
+        if (response.StatusCode==HttpStatusCode.NoContent && after.HasValue) return null;
         if (!response.IsSuccessStatusCode) throw new RuleViolation("Сервер не подтвердил сеанс.");
         return await response.Content.ReadFromJsonAsync<Fleet>();
     }

@@ -1,5 +1,6 @@
 using AgroFleet.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace AgroFleet.Infrastructure;
 
@@ -23,6 +24,12 @@ public sealed class FleetDb(DbContextOptions<FleetDb> options) : DbContext(optio
         b.Entity<StockMove>().ToTable("stock_transactions").HasIndex(x => x.PartId);
         b.Entity<Reservation>().ToTable("stock_reservations");
         b.Entity<Expense>().ToTable("expenses").HasIndex(x => x.Day);
+        b.Entity<Attachment>().ToTable("equipment_attachments").Property(x=>x.Content).Metadata.SetValueComparer(
+            new ValueComparer<byte[]>((a,b)=>a == b || a != null && b != null && a.SequenceEqual(b),
+                a=>a.Length, a=>a.ToArray()));
+        b.Entity<Attachment>().HasOne<Machine>().WithMany().HasForeignKey(x => x.MachineId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Attachment>().HasOne<Work>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Attachment>().HasOne<Repair>().WithMany().HasForeignKey(x => x.RepairId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<AuditEntry>().ToTable("audit_log");
         b.Entity<Checkpoint>().ToTable("fleet_checkpoint").Property(x => x.Version).IsConcurrencyToken();
         b.Entity<StoredOperation>().ToTable("sync_operations").HasIndex(x => x.Version);

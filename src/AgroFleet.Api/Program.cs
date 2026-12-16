@@ -53,7 +53,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("login", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(1) }));
 });
-builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 512 * 1024);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 3 * 1024 * 1024);
 
 var accounts = new Dictionary<string, Account>(StringComparer.OrdinalIgnoreCase);
 var hasher = new PasswordHasher<string>();
@@ -125,6 +125,14 @@ static bool Allowed(ClaimsPrincipal user, Operation op, Fleet state)
     if (Employee(user) is not Guid employee) return false;
     bool Assigned(Guid machine) => state.Machines.Any(x => x.Id == machine && x.EmployeeId == employee);
     bool WorkAssigned(Guid work) => state.Work.Any(x => x.Id == work && x.EmployeeId == employee);
+    bool RepairAssigned(Guid repair) => state.Repairs.Any(x => x.Id == repair && x.EmployeeId == employee);
+    if (op.Kind == "attachment.add")
+    {
+        var file = FleetOperations.Read<Attachment>(op);
+        return (user.IsInRole("Mechanic") && file.WorkId is Guid workId && WorkAssigned(workId)) ||
+            ((user.IsInRole("Operator") || user.IsInRole("Mechanic")) && Assigned(file.MachineId) &&
+                file.RepairId is Guid repairId && RepairAssigned(repairId));
+    }
     if (user.IsInRole("Mechanic")) return op.Kind switch
     {
         "work.complete" => WorkAssigned(FleetOperations.Read<Complete>(op).WorkId),
@@ -158,12 +166,17 @@ static Fleet ViewFor(ClaimsPrincipal user, Fleet f)
     var machines = f.Machines.Where(x => machineIds.Contains(x.Id))
         .Select(x => x with { DepartmentId = null, EmployeeId = x.EmployeeId == employee ? employee : null,
             PurchasePrice = 0 }).ToList();
+    var repairs = f.Repairs.Where(x => machineIds.Contains(x.MachineId) && x.EmployeeId == employee)
+        .Select(x => x with { Cost = 0 }).ToList();
+    var workIds = work.Select(x => x.Id).ToHashSet();
+    var repairIds = repairs.Select(x => x.Id).ToHashSet();
     return new()
     {
         Revision = f.Revision, Machines = machines,
+        Attachments = f.Attachments.Where(x => machineIds.Contains(x.MachineId) &&
+            (x.WorkId is not Guid w || workIds.Contains(w)) && (x.RepairId is not Guid r || repairIds.Contains(r))).ToList(),
         Rules = f.Rules, Work = work.Select(x => x with { Cost = 0 }).ToList(),
-        Repairs = f.Repairs.Where(x => machineIds.Contains(x.MachineId) && x.EmployeeId == employee)
-            .Select(x => x with { Cost = 0 }).ToList(),
+        Repairs = repairs,
         Employees = f.Employees.Where(x => x.Id == employee).ToList(), Departments = f.Departments,
         Usage = f.Usage.Where(x => machineIds.Contains(x.MachineId) && x.EmployeeId == employee).ToList()
     };

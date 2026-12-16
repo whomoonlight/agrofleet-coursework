@@ -13,17 +13,17 @@
         <Button Grid.Column="1" Text="Обновить" Command="{Binding RefreshCommand}" Style="{StaticResource Secondary}"/>
       </Grid>
       <Label Text="{Binding Header}" Style="{StaticResource MutedText}"/>
-      <Label Text="{Binding Error}" TextColor="#9B2721"/>
+      <Label Text="{Binding Error}" TextColor="{AppThemeBinding Light=#9B2721, Dark=#FFA8A3}"/>
       <ActivityIndicator IsVisible="{Binding Busy}" IsRunning="{Binding Busy}"/>
     </VerticalStackLayout>
     <CollectionView Grid.Row="1" ItemsSource="{Binding Items}" SelectionMode="None">
       <CollectionView.ItemTemplate>
         <DataTemplate x:DataType="vm:Card">
-          <Border Margin="0,0,0,10" Padding="14" BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 13">
+          <Border Margin="0,0,0,10" Padding="14" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}" Stroke="{AppThemeBinding Light=#CCDAD0, Dark=#395346}" StrokeShape="RoundRectangle 13">
             <VerticalStackLayout Spacing="5">
               <Label Text="{Binding Title}" FontAttributes="Bold" FontSize="17"/>
               <Label Text="{Binding Detail}" Style="{StaticResource MutedText}"/>
-              <Label Text="{Binding Status}" TextColor="{StaticResource Green}" FontAttributes="Bold"/>
+              <Label Text="{Binding Status}" TextColor="{AppThemeBinding Light=#185641, Dark=#26684A}" FontAttributes="Bold"/>
               <Button Text="{Binding ActionTitle}" IsVisible="{Binding HasAction}" Command="{Binding Action}"
                       HorizontalOptions="Start" Style="{StaticResource Secondary}"/>
             </VerticalStackLayout>

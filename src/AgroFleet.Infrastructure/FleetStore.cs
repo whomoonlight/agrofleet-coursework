@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using IsolationLevel = System.Data.IsolationLevel;
 using System.Text.Json;
 using AgroFleet.Application;
@@ -23,7 +25,7 @@ public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
         try
         {
             await using var db = Connect();
-            await db.Database.EnsureCreatedAsync(ct);
+            await SchemaMigrator.Apply(db, ct);
             if (await db.Checkpoints.AnyAsync(ct)) return;
             db.Checkpoints.Add(new() { Id = 1, Version = demo?.Revision ?? 0 });
             if (demo is not null) await Persist(db, demo, ct);
@@ -49,10 +51,11 @@ public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
             await using var db = Connect();
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             string body = JsonSerializer.Serialize(command, Json);
+            string fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(body)));
             var prior = await db.Operations.FindAsync([command.Id], ct);
             if (prior is not null)
             {
-                if (prior.Actor != actor || prior.Body != body)
+                if (prior.Actor != actor || (prior.Body != body && prior.Body != fingerprint))
                     throw new RuleViolation("Идентификатор уже связан с другой операцией.");
                 return new(command.Id, prior.Version);
             }
@@ -64,7 +67,7 @@ public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { throw new ConflictException(fleet.Revision); }
             await Persist(db, fleet, ct);
-            db.Operations.Add(new() { Id = command.Id, Version = fleet.Revision, Body = body, Pending = queue, Actor = actor });
+            db.Operations.Add(new() { Id = command.Id, Version = fleet.Revision, Body = queue ? body : fingerprint, Pending = queue, Actor = actor });
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return new(command.Id, fleet.Revision);
@@ -125,6 +128,7 @@ public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
         Stock = await db.Set<StockMove>().AsNoTracking().ToListAsync(ct),
         Reservations = await db.Set<Reservation>().AsNoTracking().ToListAsync(ct),
         Expenses = await db.Set<Expense>().AsNoTracking().ToListAsync(ct),
+        Attachments = await db.Set<Attachment>().AsNoTracking().ToListAsync(ct),
         Audit = await db.Set<AuditEntry>().AsNoTracking().ToListAsync(ct)
     };
 
@@ -143,6 +147,7 @@ public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
         await Diff(db, f.Stock, x => x.Id, ct);
         await Diff(db, f.Reservations, x => x.Id, ct);
         await Diff(db, f.Expenses, x => x.Id, ct);
+        await Diff(db, f.Attachments, x => x.Id, ct);
         await Diff(db, f.Audit, x => x.Id, ct);
     }
 

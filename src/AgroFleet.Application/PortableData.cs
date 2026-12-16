@@ -13,12 +13,13 @@ public sealed record ImportPreview(List<Machine> Machines, List<string> Errors);
 public static class PortableData
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    public const int Limit = 16 * 1024 * 1024;
+    public const int Limit = 28 * 1024 * 1024;
     public const string CsvTemplate = "inventory;category;manufacturer;model;year;hours;km;commissioned\nAF-101;Трактор;Учебная марка;Модель А;2025;420.5;0;2025-03-01\n";
 
     public static BackupEnvelope MakeBackup(Fleet f)
     {
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(f,Json);
+        if (bytes.Length > Limit) throw new RuleViolation("Учебная база превышает размер переносимой копии.");
         return new(1,DateTimeOffset.UtcNow,Convert.ToHexString(SHA256.HashData(bytes)),bytes);
     }
 
@@ -27,7 +28,11 @@ public static class PortableData
         if (backup.Format != 1 || backup.Payload is null || backup.Payload.Length > Limit ||
             !string.Equals(backup.Digest,Convert.ToHexString(SHA256.HashData(backup.Payload)),StringComparison.OrdinalIgnoreCase))
             throw new RuleViolation("Копия повреждена или её версия не поддерживается.");
-        return JsonSerializer.Deserialize<Fleet>(backup.Payload,Json) ?? throw new RuleViolation("В копии нет данных.");
+        var state=JsonSerializer.Deserialize<Fleet>(backup.Payload,Json) ?? throw new RuleViolation("В копии нет данных.");
+        var files=state.Attachments.ToArray();
+        state.Attachments.Clear();
+        foreach (var file in files) state.Attachments.Add(AttachmentFiles.Validate(file,state,file.Added));
+        return state;
     }
 
     public static ImportPreview ReadMachines(string csv,Fleet state,DateOnly today)

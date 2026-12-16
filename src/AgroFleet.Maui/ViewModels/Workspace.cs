@@ -12,7 +12,61 @@ public sealed class Workspace(FleetClient client)
     public bool IsDemo => !client.OnlineMode;
     public DateOnly Today => client.Today;
     public async Task Refresh() => State = await client.Load();
-    private async Task Commit<T>(string kind,T model) { await client.Save(kind,model); await Refresh(); }
+    public string ConnectionStatus => client.ConnectionStatus;
+    public IReadOnlyList<InboxEvent> Inbox => NotificationInbox.Read(client.Scope);
+    public void AddNotice(string title,string detail) => NotificationInbox.Record(client.Scope,title,detail);
+
+    private async Task Commit<T>(string kind,T model)
+    {
+        await client.Save(kind,model);
+        await Refresh();
+        if (kind=="repair.save" && model is Repair r)
+            AddNotice("Заявка на ремонт",r.Description);
+    }
+
+    public Task SaveAttachment(Attachment file) => Commit("attachment.add",file);
+    public Task RemoveAttachment(Guid id) => Commit("attachment.remove",id);
+
+    public async Task OpenPassport(Guid id)
+    {
+        await Refresh();
+        var machine=State.Machines.Find(m=>m.Id==id)
+            ?? throw new RuleViolation("Машина отсутствует в доступном парке.");
+        await OpenPage(new MachinePassportPage(this,machine));
+    }
+
+    private static Task OpenPage(ContentPage page)
+    {
+        Shell.SetNavBarIsVisible(page,true);
+        return ShellView.Navigation.PushAsync(page);
+    }
+
+    public Task OpenAttachments(Guid machine,Guid? work=null,Guid? repair=null) =>
+        OpenPage(new AttachmentPage(this,machine,work,repair,
+            client.CanManage || work is not null && client.Role=="Mechanic" ||
+            repair is not null && client.Role is "Mechanic" or "Operator",client.CanManage));
+
+    public async Task LocateMachine()
+    {
+        const string typed="Инвентарный номер или UUID", image="Импорт изображения QR", capture="Сканировать камерой";
+        var method=await Menu("Найти машину",DeviceInfo.Platform==DevicePlatform.Android ? [capture,image,typed] : [image,typed]);
+        if (method==typed)
+        {
+            string? query=await ShellView.DisplayPromptAsync("Поиск по идентификатору","Инвентарный номер или UUID","Найти","Отмена");
+            if (string.IsNullOrWhiteSpace(query)) return;
+            await Refresh();
+            await OpenPassport(MachineLocator.ResolveTyped(State,query).Id);
+        }
+        else if (method is image or capture)
+        {
+            var photo=method==capture ? await EquipmentQr.Capture() :
+                await FilePicker.Default.PickAsync(new PickOptions { PickerTitle="Выберите изображение с QR AgroFleet" });
+            if (photo is null) return;
+            string payload=await EquipmentQr.Decode(photo);
+            await Refresh();
+            await OpenPassport(MachineLocator.ResolveQr(State,payload).Id);
+        }
+    }
 
     public Task RestoreDemo(Fleet data) => client.RestoreDemo(data);
     public Task ImportMachines(List<Machine> rows) =>
@@ -87,7 +141,7 @@ public sealed class Workspace(FleetClient client)
                 Rub(x.PlannedCost), client.CanManage ? () => EditRule(x) : null)).ToList(),
             "Ремонт" => State.Repairs.OrderByDescending(x => x.Opened).Select(x => Card($"{MachineName(x.MachineId)} · {x.Description}",
                 $"{Date(x.Opened)} · {Person(x.EmployeeId)}",x.Status switch {RepairStatus.Open=>"Открыта",RepairStatus.InProgress=>"В работе",_=>"Закрыта"},
-                x.Status == RepairStatus.Closed ? null : ()=>EditRepair(x.MachineId,x))).ToList(),
+                ()=>RepairActions(x.Id))).ToList(),
             "Склад" => State.Parts.OrderBy(x => x.Code).Select(x => Card($"{x.Code} · {x.Name}",
                 $"На складе {State.Balance(x)} {x.Unit} · доступно {State.Available(x)} · минимум {x.Minimum}",
                 State.Available(x)<=x.Minimum ? "Низкий остаток" : "", () => PartActions(x.Id))).ToList(),
@@ -129,7 +183,7 @@ public sealed class Workspace(FleetClient client)
         switch (await Menu($"{m.Inventory} · {m.Model}", choices))
         {
             case "Паспорт":
-                await ShellView.DisplayAlertAsync(m.Model,$"{m.Inventory} · {m.Year} г.\nСерийный № {m.Serial}\nРег. № {m.Registration}\nМесто хранения: {m.Location}\nОтветственный: {Person(m.EmployeeId)}\nНаработка: {State.Hours(m)} мч\nРабот ТО: {State.Work.Count(w => w.MachineId == id)}\n{m.Notes}", "Закрыть");
+                await OpenPassport(id);
                 break;
             case "Внести наработку": await EditUsage(id); break;
             case "Неисправность": await EditRepair(id); break;
@@ -152,14 +206,15 @@ public sealed class Workspace(FleetClient client)
             serial = new("Серийный номер",m?.Serial), registration = new("Государственный номер",m?.Registration),
             location = new("Место хранения",m?.Location), notes = new("Комментарий",m?.Notes),
             purchased = new("Дата покупки, ГГГГ-ММ-ДД",m?.Purchased?.ToString("yyyy-MM-dd")),
-            price = new("Первоначальная стоимость, ₽",m is null ? "0" : (m.PurchasePrice / 100m).ToString());
+            price = new("Первоначальная стоимость, ₽",m is null ? "0" : (m.PurchasePrice / 100m).ToString()),
+            specifications = new("Технические характеристики",m?.Specifications);
         var department = Field.Select("Подразделение",Departments,m?.DepartmentId,true);
         var person = Field.Select("Ответственный",People,m?.EmployeeId,true);
         return ShowForm(m is null ? "Добавить технику" : "Карточка техники",
-            [inventory,category,maker,model,year,hours,km,commissioned,serial,registration,location,department,person,purchased,price,notes],
+            [inventory,category,maker,model,year,hours,km,commissioned,serial,registration,location,department,person,purchased,price,specifications,notes],
             () => Commit("machine.save",new Machine(m?.Id ?? Guid.NewGuid(),inventory.Value(),category.Value(),maker.Value(),model.Value(),
                 year.Int(),hours.Decimal(),km.Decimal(),commissioned.Date(),m?.Status ?? MachineStatus.Ready,
-                department.OptionalId(),person.OptionalId(),serial.Value(),registration.Value(),location.Value(),notes.Value(),purchased.OptionalDate(),price.Money())));
+                department.OptionalId(),person.OptionalId(),serial.Value(),registration.Value(),location.Value(),notes.Value(),purchased.OptionalDate(),price.Money(),specifications.Value())));
     }
 
     private Task EditUsage(Guid? id, Usage? entry = null)
@@ -209,18 +264,20 @@ public sealed class Workspace(FleetClient client)
         if (w.Status is WorkStatus.Completed or WorkStatus.Cancelled)
         {
             var history=string.Join("\n",State.WorkEvents.Where(x=>x.WorkId==id).Select(x=>$"{Date(x.Date)} · {x.Action}: {x.Reason}"));
-            await ShellView.DisplayAlertAsync(w.Title,$"Выполнено: {Date(w.Completed)}\n{w.Notes}\n{history}","Закрыть");
+            if (await ShellView.DisplayAlertAsync(w.Title,$"Выполнено: {Date(w.Completed)}\n{w.Notes}\n{history}","Документы и фото","Закрыть"))
+                await OpenAttachments(w.MachineId,work:w.Id);
             return;
         }
         var rule=State.Rules.Find(x=>x.Id==w.RuleId);
         var choice=await Menu(w.Title,client.CanManage
-            ? ["Детали","Назначить или перенести","Начать","Завершить","Отменить"]
-            : ["Детали","Начать","Завершить"]);
+            ? ["Детали","Документы и фото","Назначить или перенести","Начать","Завершить","Отменить"]
+            : ["Детали","Документы и фото","Начать","Завершить"]);
         switch (choice)
         {
             case "Детали":
                 await ShellView.DisplayAlertAsync(w.Title,$"{Person(w.EmployeeId)}\nИсточник: {rule?.Source}\nОперации: {rule?.Checklist}\n{w.Notes}","Закрыть");
                 break;
+            case "Документы и фото": await OpenAttachments(w.MachineId,work:w.Id); break;
             case "Назначить или перенести":
                 var person=Field.Select("Исполнитель",People,w.EmployeeId,true);
                 Field date=new("Назначенная дата",w.Assigned?.ToString("yyyy-MM-dd") ?? Today.ToString("yyyy-MM-dd")),
@@ -240,6 +297,15 @@ public sealed class Workspace(FleetClient client)
                 await ShowForm("Отмена ТО",[why],()=>Commit("work.status",new StatusChange(id,"Cancelled",why.Value())));
                 break;
         }
+    }
+
+    private async Task RepairActions(Guid id)
+    {
+        var repair=State.Repairs.Find(x=>x.Id==id) ?? throw new RuleViolation("Заявка не найдена.");
+        var action=await Menu(repair.Description,repair.Status==RepairStatus.Closed
+            ? ["Документы и фото"] : ["Редактировать","Документы и фото"]);
+        if (action=="Редактировать") await EditRepair(repair.MachineId,repair);
+        if (action=="Документы и фото") await OpenAttachments(repair.MachineId,repair:repair.Id);
     }
 
     private Task EditRepair(Guid? id, Repair? r = null)
@@ -326,7 +392,13 @@ public sealed class Workspace(FleetClient client)
         if (acceptServer && !await ShellView.DisplayAlertAsync("Конфликт версий",
             "Заменить локальные данные серверной версией? Неотправленные операции будут удалены из этой копии.",
             "Заменить", "Отмена")) return;
-        int sent = await client.Synchronize(acceptServer);
+        int sent;
+        try { sent = await client.Synchronize(acceptServer); }
+        catch (Exception e)
+        {
+            AddNotice("Ошибка синхронизации",Explain(e));
+            throw;
+        }
         await Refresh();
         await ShellView.DisplayAlertAsync("Синхронизация",$"Отправлено: {sent}. Версия данных: {State.Revision}.","Закрыть");
     }

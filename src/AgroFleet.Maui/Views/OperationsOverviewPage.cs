@@ -54,6 +54,8 @@ public sealed class OperationsOverviewPage : ContentPage
         }
         else
         {
+            foreach (var item in workspace.Inbox)
+                Add(item.Title,$"{item.Time:g}. {item.Detail}");
             foreach (var job in jobs.Where(x=>x.Plan?.Urgency is Urgency.Due or Urgency.Overdue or Urgency.Approaching))
                 Add(Workspace.WorkState(job),$"{job.Machine}. {job.Work.Title}");
             foreach (var repair in workspace.State.Repairs.Where(x=>x.Status!=RepairStatus.Closed))

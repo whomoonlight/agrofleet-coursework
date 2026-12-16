@@ -41,6 +41,13 @@ public sealed class FleetOperations
     {
         switch (op.Kind)
         {
+            case "attachment.add":
+                f.Attachments.Add(AttachmentFiles.Validate(Read<Attachment>(op),f,op.Day));
+                break;
+            case "attachment.remove":
+                var fileId = Read<Guid>(op);
+                Require(f.Attachments.RemoveAll(x => x.Id == fileId) == 1, "Вложение не найдено.");
+                break;
             case "machine.save": SaveMachine(f, Read<Machine>(op), op.Day); break;
             case "machine.archive":
                 var arch = FindMachine(f, Read<Guid>(op));
@@ -141,6 +148,7 @@ public sealed class FleetOperations
     {
         Required(m.Inventory, "Инвентарный номер", 40); Required(m.Model, "Модель", 100);
         Required(m.Category, "Категория", 100); Required(m.Manufacturer, "Производитель", 100);
+        Require((m.Specifications?.Length ?? 0) <= 2400, "Характеристики ограничены 2400 символами.");
         Require(m.Id != Guid.Empty && m.Year >= 1900 && m.Year <= today.Year + 1 &&
             m.InitialHours >= 0 && m.InitialKm >= 0 && m.Commissioned <= today && m.PurchasePrice >= 0 &&
             (m.Purchased is null || m.Purchased <= m.Commissioned) && Enum.IsDefined(m.Status),
@@ -158,7 +166,7 @@ public sealed class FleetOperations
                 Require(old.InitialHours == m.InitialHours && old.InitialKm == m.InitialKm && old.Commissioned == m.Commissioned,
                     "Начальные показания и дата зафиксированы после регистрации истории.");
         }
-        var saved = m with { Inventory = inventory };
+        var saved = m with { Inventory = inventory, Specifications=m.Specifications ?? "" };
         Replace(f.Machines, saved, x => x.Id);
         PlanFor(f, saved, today);
     }

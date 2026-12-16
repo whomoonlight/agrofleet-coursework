@@ -8,7 +8,7 @@ public enum RepairStatus { Open, InProgress, Closed }
 public sealed record Machine(Guid Id, string Inventory, string Category, string Manufacturer, string Model,
     int Year, decimal InitialHours, decimal InitialKm, DateOnly Commissioned, MachineStatus Status,
     Guid? DepartmentId, Guid? EmployeeId, string Serial, string Registration, string Location, string Notes,
-    DateOnly? Purchased = null, long PurchasePrice = 0);
+    DateOnly? Purchased = null, long PurchasePrice = 0, string Specifications = "");
 public sealed record Department(Guid Id, string Name);
 public sealed record Employee(Guid Id, string Name, string Position, Guid DepartmentId, string Phone);
 public sealed record Usage(Guid Id, Guid MachineId, Guid EmployeeId, DateTime Start, DateTime End,
@@ -29,6 +29,8 @@ public sealed record StockMove(Guid Id, Guid PartId, int Delta, string Kind, Gui
     long Cost, DateOnly Day);
 public sealed record Reservation(Guid Id, Guid PartId, int Quantity, Guid WorkId, bool Released);
 public sealed record Expense(Guid Id, Guid MachineId, DateOnly Day, string Category, long Amount, decimal FuelLiters);
+public sealed record Attachment(Guid Id, Guid MachineId, Guid? WorkId, Guid? RepairId, string Name,
+    string MimeType, DateOnly Added, byte[] Content);
 public sealed record AuditEntry(Guid Id, DateTimeOffset Time, string Actor, string Command);
 
 public sealed class Fleet
@@ -47,6 +49,7 @@ public sealed class Fleet
     public List<StockMove> Stock { get; init; } = [];
     public List<Reservation> Reservations { get; init; } = [];
     public List<Expense> Expenses { get; init; } = [];
+    public List<Attachment> Attachments { get; init; } = [];
     public List<AuditEntry> Audit { get; init; } = [];
 
     public decimal Hours(Machine m) => Usage.Where(u => u.MachineId == m.Id)
