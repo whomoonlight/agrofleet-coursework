@@ -17,6 +17,7 @@ public sealed partial class Records(Workspace owner, string title) : ObservableO
     public List<string> Filters { get; } = title switch
     {
         "Техника" => ["Все", "Исправна", "В ремонте", "На ТО", "Архив"],
+        "Склад" => ["Все","Низкий остаток"],
         "План ТО" => ["Открытые", "Все", "Выполненные", "Просроченные"],
         _ => ["Все"]
     };

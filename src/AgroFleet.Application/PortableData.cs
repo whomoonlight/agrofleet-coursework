@@ -35,20 +35,47 @@ public static class PortableData
         return state;
     }
 
-    public static ImportPreview ReadMachines(string csv,Fleet state,DateOnly today)
+    public static IReadOnlyList<string> MachineColumns { get; } =
+        Array.AsReadOnly(new[] { "inventory","category","manufacturer","model","year","hours","km","commissioned" });
+
+    public static string[] CsvHeader(string csv)
+    {
+        try
+        {
+            using var parser=CsvParser(csv);
+            return (parser.ReadFields() ?? []).Select(x=>x.Trim('\uFEFF').Trim()).ToArray();
+        }
+        catch (MalformedLineException)
+        {
+            throw new RuleViolation("Некорректный заголовок CSV.");
+        }
+    }
+
+    private static TextFieldParser CsvParser(string csv)
+    {
+        var parser=new TextFieldParser(new StringReader(csv));
+        var heading=csv.Split('\n',2)[0];
+        parser.SetDelimiters(heading.Contains(';') ? ";" : heading.Contains('\t') ? "\t" : ",");
+        parser.HasFieldsEnclosedInQuotes=true;
+        return parser;
+    }
+
+    public static ImportPreview ReadMachines(string csv,Fleet state,DateOnly today,
+        IReadOnlyDictionary<string,string>? mapping=null)
     {
         var rows = new List<Machine>();
         var errors = new List<string>();
         var used = state.Machines.Select(x=>x.Inventory).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        using var parser = new TextFieldParser(new StringReader(csv));
-        parser.SetDelimiters(csv.Split('\n',2)[0].Contains(';') ? ";" : ",");
-        parser.HasFieldsEnclosedInQuotes = true;
+        using var parser=CsvParser(csv);
         try
         {
-            var header = parser.ReadFields() ?? [];
-            string[] keys = ["inventory","category","manufacturer","model","year","hours","km","commissioned"];
-            var columns = keys.Select(key=>Array.FindIndex(header,c=>string.Equals(c.Trim('\uFEFF'),key,StringComparison.OrdinalIgnoreCase))).ToArray();
-            if (columns.Contains(-1)) return new(rows,["Нужны восемь колонок из шаблона. Их порядок может быть любым."]);
+            var header = (parser.ReadFields() ?? []).Select(x=>x.Trim('\uFEFF').Trim()).ToArray();
+            if (header.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=header.Length)
+                return new(rows,["В заголовке CSV повторяются названия колонок."]);
+            var columns = MachineColumns.Select(key=>Array.FindIndex(header,c=>string.Equals(c,mapping?.GetValueOrDefault(key) ?? key,
+                StringComparison.OrdinalIgnoreCase))).ToArray();
+            if (columns.Contains(-1) || columns.Distinct().Count()!=columns.Length)
+                return new(rows,["Сопоставьте каждое поле отдельной колонке CSV."]);
             for (int line=2; !parser.EndOfData; line++)
             {
                 if (line > 101) { errors.Add("В одном файле разрешено до 100 машин."); break; }

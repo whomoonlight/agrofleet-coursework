@@ -22,6 +22,7 @@ public sealed class SettingsPage : ContentPage
         body.Children.Add(themes);
         body.Children.Add(new Label { Text="Синхронизация",FontAttributes=FontAttributes.Bold });
         body.Children.Add(new Label { Text=vm.ConnectionStatus });
+        if (vm.CanManage) body.Children.Add(MachinePassportPage.Action("Параметры планирования",vm.ConfigurePlanner));
         if (DeviceReminders.Supported)
         {
             body.Children.Add(new Label { Text="Напоминания Android",FontAttributes=FontAttributes.Bold });

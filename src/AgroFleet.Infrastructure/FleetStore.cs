@@ -9,15 +9,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AgroFleet.Infrastructure;
 
-public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
+public sealed class FleetStore(DbContextOptions<FleetDb> options,bool journalChanges=false) : IFleetStore
 {
     private readonly FleetOperations service = new();
     private readonly SemaphoreSlim mutex = new(1, 1);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private FleetDb Connect() => new(options);
-    public static FleetStore Sqlite(string path) => new(new DbContextOptionsBuilder<FleetDb>()
-        .UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString()).Options);
-    public static FleetStore Postgres(string connection) => new(new DbContextOptionsBuilder<FleetDb>().UseNpgsql(connection).Options);
+    public static FleetStore Sqlite(string path,bool journalChanges=false) => new(new DbContextOptionsBuilder<FleetDb>()
+        .UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = path, ForeignKeys = true }.ToString()).Options,journalChanges);
+    public static FleetStore Postgres(string connection) => new(new DbContextOptionsBuilder<FleetDb>().UseNpgsql(connection).Options,true);
 
     public async Task Initialize(Fleet? demo, CancellationToken ct = default)
     {
@@ -61,18 +61,38 @@ public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
             }
             var checkpoint = await db.Checkpoints.SingleAsync(ct);
             var fleet = await Load(db, checkpoint.Version, ct);
+            JsonElement before=journalChanges ? FleetChanges.Snapshot(fleet) : default;
             service.Apply(fleet, command, actor);
             // Фиксируем версию первой. При конфликте транзакция откатит все изменения.
             checkpoint.Version = fleet.Revision;
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateConcurrencyException) { throw new ConflictException(fleet.Revision); }
             await Persist(db, fleet, ct);
+            if (journalChanges)
+            {
+                var delta=FleetChanges.Build(before,fleet);
+                db.Changes.Add(new() {Version=fleet.Revision,Body=JsonSerializer.Serialize(delta,Json)});
+                await db.Changes.Where(x=>x.Version<=fleet.Revision-32).ExecuteDeleteAsync(ct);
+            }
             db.Operations.Add(new() { Id = command.Id, Version = fleet.Revision, Body = queue ? body : fingerprint, Pending = queue, Actor = actor });
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return new(command.Id, fleet.Revision);
         }
         finally { mutex.Release(); }
+    }
+
+    public async Task<FleetDelta?> ChangesAfter(long after,CancellationToken ct=default)
+    {
+        await using var db=Connect();
+        await using var tx=await db.Database.BeginTransactionAsync(
+            db.Database.IsNpgsql() ? IsolationLevel.RepeatableRead : IsolationLevel.Serializable,ct);
+        long now=await db.Checkpoints.Select(x=>x.Version).SingleAsync(ct);
+        if (after<0 || after>now || now-after>32) return null;
+        var changes=await db.Changes.Where(x=>x.Version>after && x.Version<=now).OrderBy(x=>x.Version)
+            .Select(x=>x.Body).ToListAsync(ct);
+        if (changes.Count!=now-after) return null;
+        return FleetChanges.Merge(after,changes.Select(x=>JsonSerializer.Deserialize<FleetDelta>(x,Json)!).ToList());
     }
 
     public async Task<IReadOnlyList<Operation>> Pending(CancellationToken ct = default)
@@ -128,6 +148,7 @@ public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
         Stock = await db.Set<StockMove>().AsNoTracking().ToListAsync(ct),
         Reservations = await db.Set<Reservation>().AsNoTracking().ToListAsync(ct),
         Expenses = await db.Set<Expense>().AsNoTracking().ToListAsync(ct),
+        Settings = await db.Set<PlanningPolicy>().AsNoTracking().ToListAsync(ct),
         Attachments = await db.Set<Attachment>().AsNoTracking().ToListAsync(ct),
         Audit = await db.Set<AuditEntry>().AsNoTracking().ToListAsync(ct)
     };
@@ -147,6 +168,7 @@ public sealed class FleetStore(DbContextOptions<FleetDb> options) : IFleetStore
         await Diff(db, f.Stock, x => x.Id, ct);
         await Diff(db, f.Reservations, x => x.Id, ct);
         await Diff(db, f.Expenses, x => x.Id, ct);
+        await Diff(db, f.Settings, x => x.Id, ct);
         await Diff(db, f.Attachments, x => x.Id, ct);
         await Diff(db, f.Audit, x => x.Id, ct);
     }

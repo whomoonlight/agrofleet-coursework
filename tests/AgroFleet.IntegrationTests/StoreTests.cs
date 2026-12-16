@@ -48,18 +48,38 @@ public sealed class StoreTests
         await store.Apply(FleetOperations.New(f,"stock.reserve",reserve,Day),"Механик",true);
         f=await store.Read();
         Assert.Equal(p.Opening-2,f.Available(p));
-        var invalid=FleetOperations.New(f,"work.complete",new Complete(work.Id,0,"",[new(p.Id,p.Opening+1)]),Day);
+        var check=Checklist.Required(f,work);
+        var invalid=FleetOperations.New(f,"work.complete",new Complete(work.Id,0,"",[new(p.Id,p.Opening+1)],Checked:check),Day);
         await Assert.ThrowsAsync<RuleViolation>(()=>store.Apply(invalid,"Механик",true));
         f=await store.Read();
         Assert.Equal(p.Opening-2,f.Available(p));
         Assert.Equal(WorkStatus.Scheduled,f.Work.Single(x=>x.Id==work.Id).Status);
-        var ok=FleetOperations.New(f,"work.complete",new Complete(work.Id,0,"",[new(p.Id,2)]),Day);
+        var ok=FleetOperations.New(f,"work.complete",new Complete(work.Id,0,"",[new(p.Id,2)],Checked:check),Day);
         await store.Apply(ok,"Механик",true);
         await store.Apply(ok,"Механик",true);
         f=await store.Read();
         Assert.Equal(p.Opening-2,f.Balance(p));
         Assert.Single(f.Stock,x=>x.WorkId==work.Id);
         Assert.Equal(WorkStatus.Completed,f.Work.Single(x=>x.Id==work.Id).Status);
+    }
+
+    [Fact]
+    public async Task ServerRetainsVersionedDeltaForAnotherLocalClient()
+    {
+        await using var folder=new TestFolder();
+        var server=FleetStore.Sqlite(folder.File("server-changes.db"),journalChanges:true);
+        var client=FleetStore.Sqlite(folder.File("delta-client.db"));
+        var demo=FleetDemo.Create(Day);
+        await server.Initialize(demo);
+        await client.Initialize(demo);
+        var row=demo.Machines[0] with { Notes="Редакция для второго клиента" };
+        await server.Apply(FleetOperations.New(demo,"machine.save",row,Day),"Инженер",false);
+        var changes=await server.ChangesAfter(0);
+        Assert.NotNull(changes);
+        var fleet=FleetChanges.Apply(await client.Read(),changes);
+        await client.ReplaceWith(fleet);
+        Assert.Equal(row.Notes,(await client.Read()).Machines.Single(x=>x.Id==row.Id).Notes);
+        Assert.Empty((await server.ChangesAfter(1))!.Tables);
     }
 
     private sealed class TestFolder : IAsyncDisposable

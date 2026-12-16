@@ -119,13 +119,34 @@ public sealed class FleetClient
                     sent++;
                 }
             }
-            long? after = !acceptServer && sent==0 ? (await store.Read()).Revision : null;
-            var state = await Fetch(endpoint,token,after);
+            Fleet? state;
+            if (!acceptServer && sent==0 && role is "Admin" or "Engineer")
+            {
+                var localState=await store.Read();
+                state=await FetchChanges(endpoint,token,localState);
+            }
+            else
+            {
+                state=await Fetch(endpoint,token);
+            }
             if (state is not null) await store.ReplaceWith(state, acceptServer);
             Preferences.Default.Set("agro.last-sync."+Scope,DateTimeOffset.Now.ToString("g"));
             return sent;
         }
         finally { mutex.Release(); }
+    }
+
+    private async Task<Fleet?> FetchChanges(string url,string jwt,Fleet state)
+    {
+        using var request=new HttpRequestMessage(HttpMethod.Get,$"{url}/fleet/changes?after={state.Revision}");
+        request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",jwt);
+        using var response=await http.SendAsync(request);
+        if (response.StatusCode==HttpStatusCode.NoContent) return null;
+        if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            return await Fetch(url,jwt);
+        if (!response.IsSuccessStatusCode) throw new RuleViolation("Сервер не подтвердил сеанс.");
+        var delta=await response.Content.ReadFromJsonAsync<FleetDelta>() ?? throw new RuleViolation("Сервер не вернул изменения.");
+        return FleetChanges.Apply(state,delta);
     }
 
     private async Task<Fleet?> Fetch(string url, string jwt, long? after=null)

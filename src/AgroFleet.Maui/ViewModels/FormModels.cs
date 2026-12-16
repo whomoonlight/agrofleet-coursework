@@ -10,12 +10,14 @@ public sealed record Choice(Guid Id, string Name);
 public sealed partial class Field(string title, string? value = "", List<Choice>? choices = null, bool password = false) : ObservableObject
 {
     public string Title { get; } = title;
-    public bool IsText => choices is null;
+    public bool IsToggle { get; init; }
+    public bool IsText => choices is null && !IsToggle;
     public bool IsChoice => choices is not null;
     public bool IsPassword => password;
     public List<Choice>? Choices => choices;
     [ObservableProperty] private string? text = value;
     [ObservableProperty] private Choice? selected;
+    [ObservableProperty] private bool isChecked;
     public Guid Id() => Selected is { Id: var id } && id != Guid.Empty ? id : throw new RuleViolation($"Выберите: {Title}.");
     public Guid? OptionalId() => Selected is { Id: var id } && id != Guid.Empty ? id : null;
     public string Value() => Text?.Trim() ?? "";
@@ -26,6 +28,13 @@ public sealed partial class Field(string title, string? value = "", List<Choice>
     public DateOnly Date() => DateOnly.TryParseExact(Value(),"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date)
         ? date : throw new RuleViolation($"Укажите {Title} в формате ГГГГ-ММ-ДД.");
     public DateOnly? OptionalDate() => Value() == "" ? null : Date();
+    public int? OptionalTimeMinute()
+    {
+        if (Value()=="") return null;
+        if (!TimeOnly.TryParseExact(Value(),"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var time))
+            throw new RuleViolation($"Укажите {Title} в формате ЧЧ:ММ.");
+        return time.Hour*60+time.Minute;
+    }
     public DateTime Time() => DateTime.TryParseExact(Value(),"yyyy-MM-dd HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out var dt)
         ? dt : throw new RuleViolation($"Укажите {Title} в формате ГГГГ-ММ-ДД ЧЧ:ММ.");
     public long Money() => checked((long)Math.Round(Decimal() * 100, MidpointRounding.AwayFromZero));

@@ -9,6 +9,7 @@ namespace AgroFleet.Maui.ViewModels;
 public sealed class Workspace(FleetClient client)
 {
     public Fleet State { get; private set; } = new();
+    public bool CanManage => client.CanManage;
     public bool IsDemo => !client.OnlineMode;
     public DateOnly Today => client.Today;
     public async Task Refresh() => State = await client.Load();
@@ -18,10 +19,15 @@ public sealed class Workspace(FleetClient client)
 
     private async Task Commit<T>(string kind,T model)
     {
-        await client.Save(kind,model);
+        try { await client.Save(kind,model); }
+        catch (RuleViolation e) when (e.Message.StartsWith("Конфликт расписания",StringComparison.Ordinal))
+        {
+            AddNotice("Конфликт расписания",e.Message);
+            throw;
+        }
         await Refresh();
         if (kind=="repair.save" && model is Repair r)
-            AddNotice("Заявка на ремонт",r.Description);
+            AddNotice(r.EmployeeId.HasValue ? "Назначение ремонта" : "Заявка на ремонт",r.Description);
     }
 
     public Task SaveAttachment(Attachment file) => Commit("attachment.add",file);
@@ -140,10 +146,13 @@ public sealed class Workspace(FleetClient client)
             "Регламенты" => State.Rules.Select(x => Card(x.Name,$"{x.Category} {x.Model}\n{x.Hours} мч · {x.Kilometers} км · {x.Days} дн.\n{x.Source}",
                 Rub(x.PlannedCost), client.CanManage ? () => EditRule(x) : null)).ToList(),
             "Ремонт" => State.Repairs.OrderByDescending(x => x.Opened).Select(x => Card($"{MachineName(x.MachineId)} · {x.Description}",
-                $"{Date(x.Opened)} · {Person(x.EmployeeId)}",x.Status switch {RepairStatus.Open=>"Открыта",RepairStatus.InProgress=>"В работе",_=>"Закрыта"},
+                $"{Date(x.Opened)} · {Person(x.EmployeeId)}",RepairState(x.Status),
                 ()=>RepairActions(x.Id))).ToList(),
-            "Склад" => State.Parts.OrderBy(x => x.Code).Select(x => Card($"{x.Code} · {x.Name}",
-                $"На складе {State.Balance(x)} {x.Unit} · доступно {State.Available(x)} · минимум {x.Minimum}",
+            "Складские операции" => State.Stock.OrderByDescending(x=>x.Day).Select(x=>Card(x.Kind,
+                $"{State.Parts.Find(p=>p.Id==x.PartId)?.Name} · {Date(x.Day)} · изменение {x.Delta:+#;-#;0}",
+                Rub(x.Cost))).ToList(),
+            "Склад" => State.Parts.Where(x=>filter!="Низкий остаток" || State.Available(x)<=x.Minimum).OrderBy(x => x.Code).Select(x => Card($"{x.Code} · {x.Name}",
+                $"На складе {State.Balance(x)} {x.Unit} · доступно {State.Available(x)} · минимум {x.Minimum}\n{x.Category} · {x.Location}",
                 State.Available(x)<=x.Minimum ? "Низкий остаток" : "", () => PartActions(x.Id))).ToList(),
             "Сотрудники" => State.Employees.Select(x => Card(x.Name,
                 $"{x.Position} · {State.Departments.Find(d=>d.Id==x.DepartmentId)?.Name} · {x.Phone}","",
@@ -158,7 +167,7 @@ public sealed class Workspace(FleetClient client)
         };
     }
 
-    public bool CanAdd(string screen) => screen != "История операций" &&
+    public bool CanAdd(string screen) => screen is not ("История операций" or "Складские операции") &&
         (client.CanManage || screen is "Эксплуатация" or "Ремонт");
     public Task Add(string title) => title switch
     {
@@ -242,20 +251,28 @@ public sealed class Workspace(FleetClient client)
             km = new("Интервал, км",old?.Kilometers?.ToString()), days = new("Интервал, дней",old?.Days?.ToString()),
             month = new("Сезон: месяц",old?.SeasonMonth?.ToString()), day = new("Сезон: день",old?.SeasonDay?.ToString()),
             list = new("Операции через точку с запятой",old?.Checklist), price = new("Плановая стоимость, ₽",old is null ? "0" : (old.PlannedCost/100m).ToString()),
+            minutes = new("Плановая длительность, мин",old?.EstimatedMinutes.ToString() ?? "60"),
             source = new("Источник",old?.Source ?? "Учебный регламент");
-        return ShowForm("Регламент ТО",[name,category,model,hours,km,days,month,day,list,price,source],() =>
+        return ShowForm("Регламент ТО",[name,category,model,hours,km,days,month,day,list,minutes,price,source],() =>
             Commit("rule.save",new Rule(old?.Id ?? Guid.NewGuid(),name.Value(),category.Value(),model.Value(),hours.OptionalDecimal(),
-                km.OptionalDecimal(),days.OptionalInt(),month.OptionalInt(),day.OptionalInt(),list.Value(),price.Money(),source.Value())));
+                km.OptionalDecimal(),days.OptionalInt(),month.OptionalInt(),day.OptionalInt(),list.Value(),price.Money(),source.Value(),minutes.Int())));
     }
 
-    private Task ManualWork()
+    public Task ManualWork()
     {
         var machine=Field.Select("Техника",Machines);
         var who=Field.Select("Исполнитель",People,optional:true);
-        Field title=new("Работа"), date=new("Назначенная дата",Today.ToString("yyyy-MM-dd")), note=new("Комментарий");
-        return ShowForm("Внеплановое ТО",[machine,who,title,date,note],() =>
+        Field title=new("Работа"), date=new("Назначенная дата",Today.ToString("yyyy-MM-dd")), note=new("Комментарий"),
+            start=new("Начало, ЧЧ:ММ","08:00"), minutes=new("Плановая длительность, мин","60");
+        return ShowForm("Внеплановое ТО",[machine,who,title,date,start,minutes,note],() =>
             Commit("work.manual",new Work(Guid.NewGuid(),machine.Id(),null,who.OptionalId(),title.Value(),WorkStatus.Scheduled,
-                date.Date(),null,null,null,0,note.Value())));
+                date.Date(),null,null,null,0,note.Value(),start.OptionalTimeMinute(),minutes.Int())));
+    }
+
+    public async Task OpenWork(Guid id)
+    {
+        await Refresh();
+        await WorkActions(id);
     }
 
     private async Task WorkActions(Guid id)
@@ -264,7 +281,7 @@ public sealed class Workspace(FleetClient client)
         if (w.Status is WorkStatus.Completed or WorkStatus.Cancelled)
         {
             var history=string.Join("\n",State.WorkEvents.Where(x=>x.WorkId==id).Select(x=>$"{Date(x.Date)} · {x.Action}: {x.Reason}"));
-            if (await ShellView.DisplayAlertAsync(w.Title,$"Выполнено: {Date(w.Completed)}\n{w.Notes}\n{history}","Документы и фото","Закрыть"))
+            if (await ShellView.DisplayAlertAsync(w.Title,$"Выполнено: {Date(w.Completed)}\nЗатрачено: {w.ActualMinutes?.ToString() ?? "—"} мин\n{w.Notes}\n{w.ChecklistEvidence}\n{history}","Документы и фото","Закрыть"))
                 await OpenAttachments(w.MachineId,work:w.Id);
             return;
         }
@@ -281,16 +298,22 @@ public sealed class Workspace(FleetClient client)
             case "Назначить или перенести":
                 var person=Field.Select("Исполнитель",People,w.EmployeeId,true);
                 Field date=new("Назначенная дата",w.Assigned?.ToString("yyyy-MM-dd") ?? Today.ToString("yyyy-MM-dd")),
-                    reason=new("Причина");
-                await ShowForm("Назначение ТО",[person,date,reason],()=>Commit("work.schedule",new Schedule(id,person.OptionalId(),date.Date(),reason.Value())));
+                    clock=new("Начало, ЧЧ:ММ",w.StartMinute is int minute ? TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(minute)).ToString("HH:mm") : "08:00"),
+                    length=new("Плановая длительность, мин",w.PlannedMinutes.ToString()), reason=new("Причина");
+                await ShowForm("Назначение ТО",[person,date,clock,length,reason],()=>
+                    Commit("work.schedule",new Schedule(id,person.OptionalId(),date.Date(),reason.Value(),clock.OptionalTimeMinute(),length.Int())));
                 break;
             case "Начать":
                 await Commit("work.status",new StatusChange(id,"InProgress","Работа начата")); break;
             case "Завершить":
                 var part=Field.Select("Использованная запчасть",Parts,optional:true);
-                Field quantity=new("Количество", "1"), cost=new("Затраты на работу, ₽","0"), notes=new("Результат и выполненные пункты");
-                await ShowForm("Завершение ТО",[cost,notes,part,quantity],() =>
-                    Commit("work.complete",new Complete(id,cost.Money(),notes.Value(),part.OptionalId() is Guid p ? [new(p,quantity.Int())] : [])));
+                Field quantity=new("Количество", "1"), cost=new("Затраты на работу, ₽","0"), notes=new("Результат"),
+                    duration=new("Фактическая длительность, мин",w.PlannedMinutes.ToString()),
+                    reasonForMissing=new("Причина невыполненных пунктов");
+                var items=Checklist.Required(State,w).Select(item=>new Field(item) { IsToggle=true }).ToArray();
+                await ShowForm("Завершение ТО",[cost,duration,notes,..items,reasonForMissing,part,quantity],() =>
+                    Commit("work.complete",new Complete(id,cost.Money(),notes.Value(),part.OptionalId() is Guid p ? [new(p,quantity.Int())] : [],
+                        duration.Int(),items.Where(x=>x.IsChecked).Select(x=>x.Title).ToArray(),reasonForMissing.Value())));
                 break;
             case "Отменить":
                 Field why = new("Причина отмены");
@@ -302,23 +325,58 @@ public sealed class Workspace(FleetClient client)
     private async Task RepairActions(Guid id)
     {
         var repair=State.Repairs.Find(x=>x.Id==id) ?? throw new RuleViolation("Заявка не найдена.");
-        var action=await Menu(repair.Description,repair.Status==RepairStatus.Closed
+        var action=await Menu(repair.Description,!repair.Active
             ? ["Документы и фото"] : ["Редактировать","Документы и фото"]);
         if (action=="Редактировать") await EditRepair(repair.MachineId,repair);
         if (action=="Документы и фото") await OpenAttachments(repair.MachineId,repair:repair.Id);
     }
 
+    private static string RepairState(RepairStatus state) => state switch
+    {
+        RepairStatus.Open=>"Новая", RepairStatus.Diagnostics=>"Диагностика", RepairStatus.WaitingParts=>"Ожидает запчастей",
+        RepairStatus.Scheduled=>"Назначена", RepairStatus.InProgress=>"В ремонте", RepairStatus.Inspection=>"Проверка",
+        RepairStatus.Closed=>"Завершена", _=>"Отменена"
+    };
+
+    private static (Field Field,Func<T> Read) EnumField<T>(string label,IEnumerable<T> values,T selected,Func<T,string> name)
+        where T : struct,Enum
+    {
+        var options=values.Select(value=>(Choice:new Choice(Guid.NewGuid(),name(value)),Value:value)).ToArray();
+        var field=Field.Select(label,options.Select(x=>x.Choice),options.FirstOrDefault(x=>x.Value.Equals(selected)).Choice?.Id);
+        return (field,()=>options.First(x=>x.Choice.Id==field.Id()).Value);
+    }
+
     private Task EditRepair(Guid? id, Repair? r = null)
     {
         var machine=Field.Select("Техника",Machines,id);
-        var person=Field.Select("Ответственный",People,r?.EmployeeId,true);
-        Field issue=new("Описание неисправности",r?.Description), status=new("Состояние: 0 открыта, 1 в работе, 2 закрыта",r is null ? "0" : ((int)r.Status).ToString()),
-            cost=new("Стоимость, ₽",r is null ? "0" : (r.Cost/100m).ToString());
-        return ShowForm("Заявка на ремонт",[machine,person,issue,status,cost],() =>
+        var reporter=Field.Select("Обнаружил",People,r?.ReportedBy ?? State.Machines.Find(m=>m.Id==id)?.EmployeeId,true);
+        var person=Field.Select("Ответственный механик",People,r?.EmployeeId,true);
+        bool readOnlyAssignment=client.Role is "Operator" or "Mechanic";
+        var states=EnumField("Состояние",r is null || client.Role=="Operator" ? [RepairStatus.Open] : Enum.GetValues<RepairStatus>(),
+            r?.Status ?? RepairStatus.Open,RepairState);
+        var severity=EnumField("Критичность",Enum.GetValues<RepairSeverity>(),r?.Severity ?? RepairSeverity.Normal,
+            v=>v switch {RepairSeverity.Minor=>"Низкая",RepairSeverity.High=>"Высокая",RepairSeverity.Urgent=>"Критическая",_=>"Обычная"});
+        Field issue=new("Описание неисправности",r?.Description), cost=new("Затраты на работу, ₽",r is null ? "0" : (r.Cost/100m).ToString()),
+            started=new("Дата начала, ГГГГ-ММ-ДД",r?.Started?.ToString("yyyy-MM-dd")), suspected=new("Предполагаемая причина",r?.SuspectedCause),
+            cause=new("Установленная причина",r?.Cause), result=new("Выполненные работы, результат или причина отмены",r?.Result),
+            downtime=new("Измеренный простой, часы",r?.DowntimeHours?.ToString()), count=new("Количество использованных деталей","1");
+        var part=Field.Select("Списать при завершении",Parts,optional:true);
+        Field[] fields=client.Role=="Operator"
+            ? [machine,issue,severity.Field,suspected]
+            : [machine,reporter,person,issue,severity.Field,states.Field,started,suspected,cause,result,downtime,cost,part,count];
+        return ShowForm("Заявка на ремонт",fields,()=>
         {
-            var next=(RepairStatus)status.Int();
-            return Commit("repair.save",new Repair(r?.Id ?? Guid.NewGuid(),machine.Id(),person.OptionalId(),issue.Value(),
-                r?.Opened ?? Today,next==RepairStatus.Closed ? Today : null,next,cost.Money()));
+            var next=states.Read();
+            var reportedBy=readOnlyAssignment && r is not null ? r.ReportedBy :
+                client.Role=="Operator" ? State.Employees.SingleOrDefault()?.Id : reporter.OptionalId();
+            var mechanic=readOnlyAssignment ? r?.EmployeeId : person.OptionalId();
+            var repair=new Repair(r?.Id ?? Guid.NewGuid(),machine.Id(),mechanic,issue.Value(),r?.Opened ?? Today,
+                next is RepairStatus.Closed or RepairStatus.Cancelled ? Today : null,next,cost.Money(),severity.Read(),
+                reportedBy,started.OptionalDate() ?? (next==RepairStatus.InProgress ? Today : null),
+                cause.Value(),result.Value(),downtime.OptionalDecimal(),suspected.Value());
+            return next==RepairStatus.Closed && part.OptionalId() is Guid used
+                ? Commit("repair.complete",new RepairComplete(repair,[new(used,count.Int())]))
+                : Commit("repair.save",repair);
         });
     }
 
@@ -326,22 +384,31 @@ public sealed class Workspace(FleetClient client)
     {
         Field code=new("Артикул",p?.Code), name=new("Название",p?.Name), unit=new("Единица",p?.Unit ?? "шт."),
             initial=new("Начальный остаток",p?.Opening.ToString() ?? "0"), min=new("Минимум",p?.Minimum.ToString() ?? "0"),
-            price=new("Цена за единицу, ₽",p is null ? "0" : (p.UnitPrice/100m).ToString());
+            price=new("Цена за единицу, ₽",p is null ? "0" : (p.UnitPrice/100m).ToString()), category=new("Категория",p?.Category),
+            location=new("Место хранения",p?.Location), models=new("Совместимые модели",p?.CompatibleModels);
         var supplier=Field.Select("Поставщик",State.Suppliers.Select(x=>new Choice(x.Id,x.Name)),p?.SupplierId,true);
-        return ShowForm("Запчасть",[code,name,unit,initial,min,price,supplier],()=>Commit("part.save",
-            new Part(p?.Id ?? Guid.NewGuid(),code.Value(),name.Value(),unit.Value(),initial.Int(),min.Int(),price.Money(),supplier.OptionalId())));
+        return ShowForm("Запчасть",[code,name,unit,initial,min,price,supplier,category,location,models],()=>Commit("part.save",
+            new Part(p?.Id ?? Guid.NewGuid(),code.Value(),name.Value(),unit.Value(),initial.Int(),min.Int(),price.Money(),supplier.OptionalId(),category.Value(),location.Value(),models.Value())));
     }
 
     private async Task PartActions(Guid id)
     {
         var p=State.Parts.First(x=>x.Id==id);
-        switch (await Menu(p.Name,"Редактировать","Приход","Резерв для ТО","Снять резерв"))
+        switch (await Menu(p.Name,"Редактировать","Приход","Списание","Инвентаризация","Резерв для ТО","Снять резерв"))
         {
             case "Редактировать": await EditPart(p);break;
             case "Приход":
                 Field number=new("Количество"), cost=new("Стоимость закупки, ₽","0");
                 await ShowForm("Приход",[number,cost],()=>Commit("stock.receive",new StockMove(Guid.NewGuid(),id,number.Int(),"",
                     null,null,cost.Money(),Today)));break;
+            case "Списание":
+                Field issued=new("Количество"), basis=new("Основание");
+                await ShowForm("Списание",[issued,basis],()=>Commit("stock.issue",new StockIssue(id,issued.Int(),basis.Value())));
+                break;
+            case "Инвентаризация":
+                Field actual=new("Фактический остаток",State.Balance(p).ToString()), reason=new("Причина корректировки");
+                await ShowForm("Инвентаризация",[actual,reason],()=>Commit("stock.adjust",new StockAdjustment(id,actual.Int(),reason.Value())));
+                break;
             case "Резерв для ТО":
                 var task=Field.Select("Работа ТО",State.Work.Where(x=>x.Status is WorkStatus.Scheduled or WorkStatus.InProgress)
                     .Select(x=>new Choice(x.Id,$"{MachineName(x.MachineId)} · {x.Title}")));
@@ -376,6 +443,36 @@ public sealed class Workspace(FleetClient client)
         Field type=new("Категория","Топливо"), cost=new("Расход, ₽"), fuel=new("Топливо, л","0"),
             date=new("Дата",Today.ToString("yyyy-MM-dd"));
         return ShowForm("Расход",[m,type,date,cost,fuel],()=>Commit("expense.add",new Expense(Guid.NewGuid(),m.Id(),date.Date(),type.Value(),cost.Money(),fuel.Decimal())));
+    }
+
+    public Task MapImport(string[] columns,Func<Dictionary<string,string>,Task> preview)
+    {
+        string[] labels=["Инвентарный номер","Категория","Производитель","Модель","Год выпуска","Моточасы","Пробег","Дата ввода"];
+        if (columns.Length<PortableData.MachineColumns.Count || columns.Length>80 ||
+            columns.Any(string.IsNullOrWhiteSpace) || columns.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=columns.Length)
+            throw new RuleViolation("В CSV нужны уникальные заголовки и не менее восьми колонок.");
+        var choices=columns.Select(c=>new Choice(Guid.NewGuid(),c)).ToArray();
+        Field[] fields=PortableData.MachineColumns.Select((key,i)=>Field.Select(labels[i],choices,
+            choices.FirstOrDefault(c=>string.Equals(c.Name,key,StringComparison.OrdinalIgnoreCase))?.Id,optional:true)).ToArray();
+        return ShowForm("Сопоставление колонок",fields,()=>
+        {
+            var mapped=PortableData.MachineColumns.Select((key,i)=>(key,choice:fields[i].Selected))
+                .ToDictionary(x=>x.key,x=>x.choice?.Name ?? "");
+            if (fields.Any(f=>f.OptionalId() is null) || mapped.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=mapped.Count)
+                throw new RuleViolation("Выберите отдельную колонку для каждого поля.");
+            return preview(mapped);
+        });
+    }
+
+    public Task ConfigurePlanner()
+    {
+        var policy=State.Policy;
+        Field averaging=new("Период среднего, дней",policy.AveragingDays.ToString()),
+            warning=new("Предупреждать за дней",policy.WarningDays.ToString()),
+            proportion=new("Остаток ресурса для предупреждения, %",policy.WarningPercent.ToString()),
+            downtime=new("Оценка стоимости простоя в час, ₽",(policy.DowntimeKopecksPerHour/100m).ToString());
+        return ShowForm("Параметры планирования",[averaging,warning,proportion,downtime],()=>
+            Commit("settings.save",new PlanningPolicy(PlanningPolicy.Key,averaging.Int(),warning.Int(),proportion.Int(),downtime.Money())));
     }
 
     public async Task Connect()

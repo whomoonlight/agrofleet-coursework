@@ -3,7 +3,8 @@ namespace AgroFleet.Domain;
 public enum MachineStatus { Ready, Service, Repair, Archived }
 public enum WorkStatus { Scheduled, InProgress, Completed, Cancelled }
 public enum Urgency { Normal, Approaching, Due, Overdue }
-public enum RepairStatus { Open, InProgress, Closed }
+public enum RepairStatus { Open, InProgress, Closed, Diagnostics, WaitingParts, Scheduled, Inspection, Cancelled }
+public enum RepairSeverity { Minor, Normal, High, Urgent }
 
 public sealed record Machine(Guid Id, string Inventory, string Category, string Manufacturer, string Model,
     int Year, decimal InitialHours, decimal InitialKm, DateOnly Commissioned, MachineStatus Status,
@@ -15,15 +16,22 @@ public sealed record Usage(Guid Id, Guid MachineId, Guid EmployeeId, DateTime St
     decimal StartHours, decimal EndHours, decimal Kilometers, decimal Area, decimal FuelLiters, string Operation);
 public sealed record Rule(Guid Id, string Name, string Category, string Model, decimal? Hours,
     decimal? Kilometers, int? Days, int? SeasonMonth, int? SeasonDay, string Checklist,
-    long PlannedCost, string Source);
+    long PlannedCost, string Source, int EstimatedMinutes = 60);
 public sealed record Work(Guid Id, Guid MachineId, Guid? RuleId, Guid? EmployeeId, string Title,
     WorkStatus Status, DateOnly? Assigned, DateOnly? Completed, decimal? CompletionHours,
-    decimal? CompletionKm, long Cost, string Notes);
+    decimal? CompletionKm, long Cost, string Notes, int? StartMinute = null, int PlannedMinutes = 60,
+    int? ActualMinutes = null, string? ChecklistSnapshot = null, string ChecklistEvidence = "", long? PlannedCost = null);
 public sealed record WorkEvent(Guid Id, Guid WorkId, DateOnly Date, string Action, string Reason);
 public sealed record Repair(Guid Id, Guid MachineId, Guid? EmployeeId, string Description, DateOnly Opened,
-    DateOnly? Closed, RepairStatus Status, long Cost);
+    DateOnly? Closed, RepairStatus Status, long Cost, RepairSeverity Severity = RepairSeverity.Normal,
+    Guid? ReportedBy = null, DateOnly? Started = null, string Cause = "", string Result = "",
+    decimal? DowntimeHours = null, string SuspectedCause = "")
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Active => Status is not (RepairStatus.Closed or RepairStatus.Cancelled);
+}
 public sealed record Part(Guid Id, string Code, string Name, string Unit, int Opening, int Minimum, long UnitPrice,
-    Guid? SupplierId);
+    Guid? SupplierId, string Category = "", string Location = "", string CompatibleModels = "");
 public sealed record Supplier(Guid Id, string Name, string Contact);
 public sealed record StockMove(Guid Id, Guid PartId, int Delta, string Kind, Guid? WorkId, Guid? RepairId,
     long Cost, DateOnly Day);
@@ -32,6 +40,13 @@ public sealed record Expense(Guid Id, Guid MachineId, DateOnly Day, string Categ
 public sealed record Attachment(Guid Id, Guid MachineId, Guid? WorkId, Guid? RepairId, string Name,
     string MimeType, DateOnly Added, byte[] Content);
 public sealed record AuditEntry(Guid Id, DateTimeOffset Time, string Actor, string Command);
+
+public sealed record PlanningPolicy(Guid Id, int AveragingDays, int WarningDays, int WarningPercent,
+    long DowntimeKopecksPerHour)
+{
+    public static readonly Guid Key = new("841bc765-c67c-405c-a979-4a36a13ba447");
+    public static readonly PlanningPolicy Default = new(Key,30,7,10,0);
+}
 
 public sealed class Fleet
 {
@@ -49,6 +64,9 @@ public sealed class Fleet
     public List<StockMove> Stock { get; init; } = [];
     public List<Reservation> Reservations { get; init; } = [];
     public List<Expense> Expenses { get; init; } = [];
+    public List<PlanningPolicy> Settings { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public PlanningPolicy Policy => Settings.Find(x=>x.Id==PlanningPolicy.Key) ?? PlanningPolicy.Default;
     public List<Attachment> Attachments { get; init; } = [];
     public List<AuditEntry> Audit { get; init; } = [];
 

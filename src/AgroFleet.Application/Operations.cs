@@ -6,11 +6,15 @@ using AgroFleet.Domain;
 
 namespace AgroFleet.Application;
 
-public sealed record Schedule(Guid WorkId, Guid? EmployeeId, DateOnly Date, string Reason);
-public sealed record Complete(Guid WorkId, long Cost, string Notes, List<Consumption>? Materials = null);
+public sealed record Schedule(Guid WorkId, Guid? EmployeeId, DateOnly Date, string Reason, int? StartMinute = null, int? PlannedMinutes = null);
+public sealed record Complete(Guid WorkId, long Cost, string Notes, List<Consumption>? Materials = null,
+    int? ActualMinutes = null, string[]? Checked = null, string? Exception = null);
 public sealed record Consumption(Guid PartId, int Quantity);
 public sealed record StatusChange(Guid Id, string Status, string Reason);
 public sealed record Batch(List<Operation> Items);
+public sealed record RepairComplete(Repair Repair, List<Consumption> Materials);
+public sealed record StockAdjustment(Guid PartId, int Count, string Reason);
+public sealed record StockIssue(Guid PartId, int Count, string Reason);
 
 public sealed class FleetOperations
 {
@@ -41,6 +45,13 @@ public sealed class FleetOperations
     {
         switch (op.Kind)
         {
+            case "settings.save":
+                var policy=Read<PlanningPolicy>(op);
+                Require(policy.Id==PlanningPolicy.Key && policy.AveragingDays is >=2 and <=366 &&
+                    policy.WarningDays is >=1 and <=90 && policy.WarningPercent is >=1 and <=50 &&
+                    policy.DowntimeKopecksPerHour is >=0 and <=1000000000, "Проверьте параметры планирования.");
+                Replace(f.Settings,policy,x=>x.Id);
+                break;
             case "attachment.add":
                 f.Attachments.Add(AttachmentFiles.Validate(Read<Attachment>(op),f,op.Day));
                 break;
@@ -52,7 +63,7 @@ public sealed class FleetOperations
             case "machine.archive":
                 var arch = FindMachine(f, Read<Guid>(op));
                 Require(!f.Work.Any(w => w.MachineId == arch.Id && IsActive(w)) &&
-                    !f.Repairs.Any(r => r.MachineId == arch.Id && r.Status != RepairStatus.Closed),
+                    !f.Repairs.Any(r => r.MachineId == arch.Id && r.Active),
                     "Завершите или отмените открытые работы перед архивированием.");
                 Replace(f.Machines, arch with { Status = MachineStatus.Archived }, x => x.Id);
                 break;
@@ -64,7 +75,9 @@ public sealed class FleetOperations
                 Require(work.Assigned is not null && work.RuleId is null && work.Status == WorkStatus.Scheduled &&
                     work.Completed is null && !f.Work.Any(w => w.Id == work.Id), "Некорректная ручная задача.");
                 CheckEmployee(f, work.EmployeeId);
-                f.Work.Add(work with { Cost = 0, CompletionHours = null, CompletionKm = null });
+                CheckSchedule(f,work);
+                f.Work.Add(work with { Cost = 0, CompletionHours = null, CompletionKm = null, ActualMinutes=null,
+                    ChecklistSnapshot="", ChecklistEvidence="" });
                 AddHistory(f, op, work.Id, "Запланировано", work.Notes);
                 break;
             case "work.schedule":
@@ -72,7 +85,10 @@ public sealed class FleetOperations
                 var scheduled = ActiveWork(f, schedule.WorkId);
                 CheckEmployee(f, schedule.EmployeeId);
                 Required(schedule.Reason, "Причина назначения или переноса", 400);
-                Replace(f.Work, scheduled with { Assigned = schedule.Date, EmployeeId = schedule.EmployeeId }, x => x.Id);
+                var assigned=scheduled with { Assigned=schedule.Date, EmployeeId=schedule.EmployeeId,
+                    StartMinute=schedule.StartMinute, PlannedMinutes=schedule.PlannedMinutes ?? scheduled.PlannedMinutes };
+                CheckSchedule(f,assigned);
+                Replace(f.Work,assigned,x=>x.Id);
                 AddHistory(f, op, scheduled.Id, "Назначено", schedule.Reason);
                 break;
             case "work.status":
@@ -82,12 +98,25 @@ public sealed class FleetOperations
                     (status == WorkStatus.Cancelled || status == WorkStatus.InProgress && old.Status == WorkStatus.Scheduled),
                     "Недопустимый статус работы.");
                 if (status == WorkStatus.Cancelled) Required(update.Reason, "Причина отмены", 400);
+                if (status == WorkStatus.InProgress)
+                    Require(!f.Work.Any(w=>w.Id!=old.Id && w.Status==WorkStatus.InProgress &&
+                        (w.MachineId==old.MachineId || old.EmployeeId.HasValue && w.EmployeeId==old.EmployeeId)) &&
+                        !f.Repairs.Any(r=>r.MachineId==old.MachineId && r.Status is RepairStatus.InProgress or RepairStatus.Inspection),
+                        "Конфликт расписания: машина или исполнитель уже заняты.");
+
                 Replace(f.Work, old with { Status = status }, x => x.Id);
                 if (status == WorkStatus.Cancelled) Release(f, old.Id);
+                UpdateMachineStatus(f,FindMachine(f,old.MachineId));
                 AddHistory(f, op, old.Id, update.Status, update.Reason);
                 break;
             case "work.complete": CompleteWork(f, op, Read<Complete>(op)); break;
             case "repair.save": SaveRepair(f, Read<Repair>(op), op.Day); break;
+            case "repair.complete":
+                var repair=Read<RepairComplete>(op);
+                Require(repair.Repair.Status==RepairStatus.Closed,"Для списания ремонта завершите заявку.");
+                SaveRepair(f,repair.Repair,op.Day);
+                Consume(f,op,repair.Materials,repair:repair.Repair.Id);
+                break;
             case "part.save":
                 var part = Read<Part>(op);
                 Required(part.Name, "Название запчасти", 120); Required(part.Code, "Артикул", 60);
@@ -98,7 +127,12 @@ public sealed class FleetOperations
                 var existing = f.Parts.Find(p => p.Id == part.Id);
                 Require(existing is null || existing.Opening == part.Opening, "Начальный остаток нельзя менять после создания.");
                 Require(part.SupplierId is null || f.Suppliers.Any(s => s.Id == part.SupplierId), "Поставщик не найден.");
-                Replace(f.Parts, part, x => x.Id);
+                Require((part.Category?.Length ?? 0)<=100 && (part.Location?.Length ?? 0)<=160 &&
+                    (part.CompatibleModels?.Length ?? 0)<=500, "Проверьте длину полей запчасти.");
+                Replace(f.Parts, part with {Category=part.Category??"", Location=part.Location??"", CompatibleModels=part.CompatibleModels??""}, x => x.Id);
+                if (existing is not null && existing.UnitPrice!=part.UnitPrice)
+                    f.Stock.Add(new(StableId(op.Id,"price"),part.Id,0,"Изменение учётной цены",null,null,part.UnitPrice,op.Day));
+
                 break;
             case "stock.receive":
                 var incoming = Read<StockMove>(op);
@@ -106,6 +140,20 @@ public sealed class FleetOperations
                     "Для прихода укажите существующую запчасть и положительное количество.");
                 Require(!f.Stock.Any(s => s.Id == incoming.Id), "Такой приход уже зарегистрирован.");
                 f.Stock.Add(incoming with { Kind = "Приход", Day = op.Day, WorkId = null, RepairId = null });
+                break;
+            case "stock.adjust":
+                var observed=Read<StockAdjustment>(op);
+                var counted=Get(f.Parts,observed.PartId,x=>x.Id,"Запчасть");
+                Required(observed.Reason,"Основание инвентаризации",150);
+                int delta=checked(observed.Count-f.Balance(counted));
+                Require(observed.Count>=0 && f.Available(counted)+delta>=0,
+                    "Фактический остаток не может быть меньше количества в действующих резервах.");
+                f.Stock.Add(new(StableId(op.Id,"inventory"),counted.Id,delta,"Инвентаризация: "+observed.Reason,null,null,0,op.Day));
+                break;
+            case "stock.issue":
+                var issue=Read<StockIssue>(op);
+                Required(issue.Reason,"Основание списания",150);
+                Consume(f,op,[new(issue.PartId,issue.Count)],kind:"Списание: "+issue.Reason);
                 break;
             case "stock.reserve":
                 var reservation = Read<Reservation>(op);
@@ -196,7 +244,9 @@ public sealed class FleetOperations
             (r.Hours is null or > 0) && (r.Kilometers is null or > 0) && (r.Days is null or (> 0 and <= 36500)) &&
             (r.SeasonMonth is null && r.SeasonDay is null ||
              r.SeasonMonth is >= 1 and <= 12 && r.SeasonDay is >= 1 and <= 31 &&
-             r.SeasonDay <= DateTime.DaysInMonth(2000, r.SeasonMonth.Value)) && r.PlannedCost >= 0,
+             r.SeasonDay <= DateTime.DaysInMonth(2000, r.SeasonMonth.Value)) && r.PlannedCost >= 0 &&
+            r.EstimatedMinutes is >=1 and <=1440 && Checklist.Parse(r.Checklist).All(x=>x.Length<=150) &&
+            Checklist.Parse(r.Checklist).Length<=20,
             "Регламент должен иметь положительный интервал или сезонную дату.");
         Replace(f.Rules, r, x => x.Id);
         foreach (var m in f.Machines.Where(x => x.Status != MachineStatus.Archived && planner.Applies(r, x)))
@@ -207,20 +257,22 @@ public sealed class FleetOperations
     {
         var work = ActiveWork(f, c.WorkId);
         var machine = OpenMachine(f, work.MachineId);
-        Require(c.Cost >= 0, "Стоимость не может быть отрицательной.");
+        Require(c.Cost >= 0 && (c.ActualMinutes is null or (>=1 and <=20160)), "Проверьте стоимость и длительность работ.");
+        string[] required = Checklist.Required(f,work);
+        var checkedItems = (c.Checked ?? []).ToHashSet(StringComparer.Ordinal);
+        Require(checkedItems.All(x=>required.Contains(x,StringComparer.Ordinal)), "В чек-листе есть неизвестные пункты.");
+        var missing = required.Where(x=>!checkedItems.Contains(x)).ToArray();
+        if (missing.Length>0) Required(c.Exception,"Причина невыполнения обязательных пунктов",400);
+        string evidence=string.Join("\n",required.Select(x=>checkedItems.Contains(x) ? $"Выполнено: {x}" : $"Исключение: {x}"));
+        if (missing.Length>0) evidence+=$"\nПричина: {c.Exception}";
+
         Release(f, work.Id);
-        foreach (var entry in (c.Materials ?? []).GroupBy(x => x.PartId))
-        {
-            Require(entry.All(x => x.Quantity > 0), "Количество должно быть положительным.");
-            var part = Get(f.Parts, entry.Key, x => x.Id, "Запчасть");
-            var quantity = entry.Sum(x => x.Quantity);
-            Require(f.Available(part) >= quantity, $"Недостаточный остаток: {part.Name}.");
-            f.Stock.Add(new(StableId(op.Id, part.Id.ToString()), part.Id, -quantity, "Списание",
-                work.Id, null, checked(quantity * part.UnitPrice), op.Day));
-        }
+        Consume(f,op,c.Materials ?? [],work:work.Id);
         Replace(f.Work, work with { Status = WorkStatus.Completed, Completed = op.Day,
-            CompletionHours = f.Hours(machine), CompletionKm = f.Kilometers(machine), Cost = c.Cost, Notes = c.Notes }, x => x.Id);
+            CompletionHours = f.Hours(machine), CompletionKm = f.Kilometers(machine), Cost = c.Cost, Notes = c.Notes,
+            ActualMinutes=c.ActualMinutes, ChecklistSnapshot=string.Join(";",required), ChecklistEvidence=evidence }, x => x.Id);
         AddHistory(f, op, work.Id, "Выполнено", c.Notes);
+        UpdateMachineStatus(f,machine);
         PlanFor(f, machine, op.Day);
     }
 
@@ -232,23 +284,81 @@ public sealed class FleetOperations
             var count = f.Work.Count(w => w.MachineId == m.Id && w.RuleId == r.Id);
             var id = StableId(m.Id, $"{r.Id}:{count}");
             f.Work.Add(new(id, m.Id, r.Id, m.EmployeeId, r.Name, WorkStatus.Scheduled,
-                null, null, null, null, 0, ""));
+                null, null, null, null, 0, "",PlannedMinutes:r.EstimatedMinutes,ChecklistSnapshot:r.Checklist,PlannedCost:r.PlannedCost));
         }
     }
 
     private static void SaveRepair(Fleet f, Repair r, DateOnly today)
     {
         var m = OpenMachine(f, r.MachineId);
-        CheckEmployee(f, r.EmployeeId); Required(r.Description, "Описание неисправности", 500);
-        Require(Enum.IsDefined(r.Status) && r.Opened <= today && r.Cost >= 0 &&
-            (r.Status == RepairStatus.Closed ? r.Closed != null && r.Closed >= r.Opened && r.Closed <= today : r.Closed is null),
-            "Проверьте даты и состояние ремонта.");
-        var old = f.Repairs.Find(x => x.Id == r.Id);
-        Require(old is null || old.MachineId == r.MachineId && old.Status != RepairStatus.Closed,
-            "Закрытая заявка фиксируется в истории.");
-        Replace(f.Repairs, r, x => x.Id);
-        var active = f.Repairs.Any(x => x.MachineId == m.Id && x.Status != RepairStatus.Closed);
-        Replace(f.Machines, m with { Status = active ? MachineStatus.Repair : MachineStatus.Ready }, x => x.Id);
+        CheckEmployee(f,r.EmployeeId);
+        CheckEmployee(f,r.ReportedBy);
+        Required(r.Description,"Описание неисправности",500);
+        Require(Enum.IsDefined(r.Status) && Enum.IsDefined(r.Severity) && r.Opened<=today && r.Cost>=0 &&
+            (r.Started is null || r.Started>=r.Opened && r.Started<=today) && r.DowntimeHours is null or (>=0 and <=87600) &&
+            (r.Active ? r.Closed is null : r.Closed>=r.Opened && r.Closed<=today && (r.Started is null || r.Closed>=r.Started)),
+            "Проверьте даты, длительность простоя и состояние ремонта.");
+        Require((r.Cause?.Length ?? 0)<=600 && (r.SuspectedCause?.Length ?? 0)<=600 && (r.Result?.Length ?? 0)<=800,
+            "Сократите сведения о причине или результате ремонта.");
+        var old = f.Repairs.Find(x=>x.Id==r.Id);
+        Require(old is null ? r.Status==RepairStatus.Open :
+            old.MachineId==r.MachineId && old.Opened==r.Opened && old.Active && AllowedRepairStage(old.Status,r.Status),
+            "Переход между состояниями ремонта недопустим.");
+        if (r.Status==RepairStatus.Cancelled) Required(r.Result,"Причина отмены",800);
+        if (r.Status==RepairStatus.Closed) Required(r.Result,"Результат ремонта",800);
+        if (r.Status==RepairStatus.InProgress)
+            Require(!f.Work.Any(w=>w.MachineId==r.MachineId && w.Status==WorkStatus.InProgress),
+                "Конфликт расписания: на машине есть активное обслуживание.");
+        Replace(f.Repairs,r with {ReportedBy=old is not null ? old.ReportedBy : r.ReportedBy,
+            Cause=r.Cause??"",Result=r.Result??"",SuspectedCause=r.SuspectedCause??""},x=>x.Id);
+        UpdateMachineStatus(f,m);
+    }
+
+    private static bool AllowedRepairStage(RepairStatus current,RepairStatus next) =>
+        current==next || next==RepairStatus.Cancelled || current switch
+        {
+            RepairStatus.Open => next is RepairStatus.Diagnostics or RepairStatus.InProgress or RepairStatus.Closed,
+            RepairStatus.Diagnostics => next is RepairStatus.WaitingParts or RepairStatus.Scheduled or RepairStatus.InProgress,
+            RepairStatus.WaitingParts => next is RepairStatus.Scheduled or RepairStatus.InProgress,
+            RepairStatus.Scheduled => next is RepairStatus.InProgress or RepairStatus.WaitingParts,
+            RepairStatus.InProgress => next is RepairStatus.WaitingParts or RepairStatus.Inspection or RepairStatus.Closed,
+            RepairStatus.Inspection => next is RepairStatus.Closed or RepairStatus.InProgress,
+            _ => false
+        };
+
+    private static void Consume(Fleet f,Operation op,IEnumerable<Consumption> materials,Guid? work=null,
+        Guid? repair=null,string kind="Списание")
+    {
+        var requests=materials.GroupBy(x=>x.PartId).Select(g=>
+        {
+            Require(g.All(x=>x.Quantity>0),"Количество должно быть положительным.");
+            return (Part:Get(f.Parts,g.Key,x=>x.Id,"Запчасть"), Count:g.Sum(x=>x.Quantity));
+        }).ToArray();
+        foreach (var row in requests)
+            Require(f.Available(row.Part)>=row.Count,$"Недостаточный остаток: {row.Part.Name}.");
+        foreach (var (part,quantity) in requests)
+            f.Stock.Add(new(StableId(op.Id,part.Id.ToString()),part.Id,-quantity,kind,
+                work,repair,checked(quantity*part.UnitPrice),op.Day));
+    }
+
+    private static void CheckSchedule(Fleet f,Work next)
+    {
+        Require(next.PlannedMinutes is >=1 and <=1440 && (next.StartMinute is null or (>=0 and <=1439)) &&
+            (next.StartMinute is null || next.StartMinute+next.PlannedMinutes<=1440), "Укажите время работы в пределах одного дня.");
+        if (next.Assigned is null) return;
+        var conflicting=f.Work.FirstOrDefault(x=>x.Id!=next.Id && IsActive(x) && x.Assigned==next.Assigned &&
+            (x.MachineId==next.MachineId || next.EmployeeId.HasValue && x.EmployeeId==next.EmployeeId) &&
+            (x.StartMinute is null || next.StartMinute is null ||
+             x.StartMinute<next.StartMinute+next.PlannedMinutes && next.StartMinute<x.StartMinute+x.PlannedMinutes));
+        Require(conflicting is null,$"Конфликт расписания: «{conflicting?.Title}» использует ту же технику или исполнителя.");
+    }
+
+    private static void UpdateMachineStatus(Fleet f,Machine machine)
+    {
+        if (machine.Status==MachineStatus.Archived) return;
+        var status = f.Repairs.Any(x=>x.MachineId==machine.Id && x.Active) ? MachineStatus.Repair :
+            f.Work.Any(x=>x.MachineId==machine.Id && x.Status==WorkStatus.InProgress) ? MachineStatus.Service : MachineStatus.Ready;
+        Replace(f.Machines,machine with { Status=status },x=>x.Id);
     }
 
     private static void AddHistory(Fleet f, Operation op, Guid workId, string action, string reason) =>

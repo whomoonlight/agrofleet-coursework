@@ -33,7 +33,7 @@ var key = cfg["Agro:SigningKey"] ?? "";
 if (Encoding.UTF8.GetByteCount(key) < 32)
     throw new InvalidOperationException("Agro__SigningKey: необходим случайный ключ из 32 или более байтов.");
 var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256);
-var store = devSqlite ? FleetStore.Sqlite(cfg["Agro:SqlitePath"] ?? "agrofleet-dev.db") :
+var store = devSqlite ? FleetStore.Sqlite(cfg["Agro:SqlitePath"] ?? "agrofleet-dev.db",journalChanges:true) :
     FleetStore.Postgres(cfg.GetConnectionString("Fleet") ?? throw new InvalidOperationException("Задайте ConnectionStrings__Fleet."));
 builder.Services.AddSingleton<IFleetStore>(store);
 builder.Services.AddOpenApi();
@@ -98,6 +98,15 @@ app.MapGet("/fleet", async (long? after, IFleetStore data, ClaimsPrincipal user,
     return Results.Ok(ViewFor(user, state));
 }).RequireAuthorization();
 
+app.MapGet("/fleet/changes", async (long after,ClaimsPrincipal user,CancellationToken ct) =>
+{
+    var delta=await store.ChangesAfter(after,ct);
+    if (delta is null) return Results.Conflict(new {message="Запросите актуальный снимок."});
+    if (delta.Through==delta.From) return Results.NoContent();
+    if (user.IsInRole("Engineer")) delta.Tables.Remove("audit");
+    return Results.Ok(delta);
+}).RequireAuthorization(p=>p.RequireRole("Admin","Engineer"));
+
 app.MapPost("/sync", async (Operation command, IFleetStore data, ClaimsPrincipal user, CancellationToken ct) =>
 {
     try
@@ -125,29 +134,42 @@ static bool Allowed(ClaimsPrincipal user, Operation op, Fleet state)
     if (Employee(user) is not Guid employee) return false;
     bool Assigned(Guid machine) => state.Machines.Any(x => x.Id == machine && x.EmployeeId == employee);
     bool WorkAssigned(Guid work) => state.Work.Any(x => x.Id == work && x.EmployeeId == employee);
-    bool RepairAssigned(Guid repair) => state.Repairs.Any(x => x.Id == repair && x.EmployeeId == employee);
+    bool RepairAssigned(Guid repair) => state.Repairs.Any(x=>x.Id==repair && x.EmployeeId==employee);
+    bool RepairReported(Guid repair) => state.Repairs.Any(x=>x.Id==repair && (x.ReportedBy ?? x.EmployeeId)==employee);
+    bool SaveAssignedRepair(Repair repair) =>
+        state.Repairs.Find(x=>x.Id==repair.Id) is Repair old && old.EmployeeId==employee &&
+        repair.EmployeeId==old.EmployeeId;
+    bool SaveOwnReport(Repair r)
+    {
+        if (!Assigned(r.MachineId) || r.Status!=RepairStatus.Open || r.Cost!=0) return false;
+        var old=state.Repairs.Find(x=>x.Id==r.Id);
+        return old is null ? r.ReportedBy==employee && r.EmployeeId is null :
+            (old.ReportedBy ?? old.EmployeeId)==employee && (old.EmployeeId is null || old.EmployeeId==employee) &&
+                r.ReportedBy==old.ReportedBy && r.EmployeeId==old.EmployeeId;
+    }
     if (op.Kind == "attachment.add")
     {
         var file = FleetOperations.Read<Attachment>(op);
-        return (user.IsInRole("Mechanic") && file.WorkId is Guid workId && WorkAssigned(workId)) ||
-            ((user.IsInRole("Operator") || user.IsInRole("Mechanic")) && Assigned(file.MachineId) &&
-                file.RepairId is Guid repairId && RepairAssigned(repairId));
+        return user.IsInRole("Mechanic") && (file.WorkId is Guid workId && WorkAssigned(workId) ||
+            file.RepairId is Guid repairId && RepairAssigned(repairId)) ||
+            user.IsInRole("Operator") && Assigned(file.MachineId) && file.RepairId is Guid own && RepairReported(own);
     }
     if (user.IsInRole("Mechanic")) return op.Kind switch
     {
         "work.complete" => WorkAssigned(FleetOperations.Read<Complete>(op).WorkId),
         "work.status" => FleetOperations.Read<StatusChange>(op) is { Status: "InProgress" } change && WorkAssigned(change.Id),
-        "repair.save" => FleetOperations.Read<Repair>(op) is { } r && r.EmployeeId == employee && Assigned(r.MachineId),
+        "repair.save" => SaveAssignedRepair(FleetOperations.Read<Repair>(op)),
+        "repair.complete" => SaveAssignedRepair(FleetOperations.Read<RepairComplete>(op).Repair),
         _ => false
     };
     return user.IsInRole("Operator") && (op.Kind switch
     {
         "usage.save" => FleetOperations.Read<Usage>(op) is { } u && u.EmployeeId == employee && Assigned(u.MachineId)
             && !state.Usage.Any(x => x.Id == u.Id && x.EmployeeId != employee),
-        "repair.save" => FleetOperations.Read<Repair>(op) is { } r && r.EmployeeId == employee && Assigned(r.MachineId)
-            && r.Status == RepairStatus.Open && r.Cost == 0,
+        "repair.save" => SaveOwnReport(FleetOperations.Read<Repair>(op)),
         _ => false
     });
+
 }
 
 static Fleet ViewFor(ClaimsPrincipal user, Fleet f)
@@ -160,19 +182,33 @@ static Fleet ViewFor(ClaimsPrincipal user, Fleet f)
     }
     if (Employee(user) is not Guid employee) return new() { Revision = f.Revision };
     var machineIds = f.Machines.Where(x => x.EmployeeId == employee).Select(x => x.Id).ToHashSet();
-    if (user.IsInRole("Mechanic")) machineIds.UnionWith(f.Work.Where(x => x.EmployeeId == employee).Select(x => x.MachineId));
+    bool mechanic=user.IsInRole("Mechanic");
+    if (mechanic)
+    {
+        machineIds.UnionWith(f.Work.Where(x=>x.EmployeeId==employee).Select(x=>x.MachineId));
+        machineIds.UnionWith(f.Repairs.Where(x=>x.EmployeeId==employee).Select(x=>x.MachineId));
+    }
     var work = f.Work.Where(x => machineIds.Contains(x.MachineId) &&
         (x.EmployeeId == employee || user.IsInRole("Operator") && x.EmployeeId is null)).ToList();
     var machines = f.Machines.Where(x => machineIds.Contains(x.Id))
         .Select(x => x with { DepartmentId = null, EmployeeId = x.EmployeeId == employee ? employee : null,
             PurchasePrice = 0 }).ToList();
-    var repairs = f.Repairs.Where(x => machineIds.Contains(x.MachineId) && x.EmployeeId == employee)
-        .Select(x => x with { Cost = 0 }).ToList();
+    var repairs = f.Repairs.Where(x=>machineIds.Contains(x.MachineId) &&
+            (mechanic ? x.EmployeeId==employee : (x.ReportedBy ?? x.EmployeeId)==employee))
+        .Select(x=>x with { Cost=0, EmployeeId=x.EmployeeId==employee ? employee : null,
+            ReportedBy=x.ReportedBy==employee ? employee : null }).ToList();
     var workIds = work.Select(x => x.Id).ToHashSet();
     var repairIds = repairs.Select(x => x.Id).ToHashSet();
+    var reservations=mechanic ? f.Reservations.Where(x=>workIds.Contains(x.WorkId)).ToList() : [];
+    var parts=mechanic ? f.Parts.Select(x => x with
+    {
+        SupplierId=null, UnitPrice=0,
+        Opening=f.Available(x)+reservations.Where(r=>r.PartId==x.Id && !r.Released).Sum(r=>r.Quantity)
+    }).ToList() : [];
     return new()
     {
-        Revision = f.Revision, Machines = machines,
+        Revision = f.Revision, Machines = machines, Settings = f.Settings,
+        Parts=parts, Reservations=reservations,
         Attachments = f.Attachments.Where(x => machineIds.Contains(x.MachineId) &&
             (x.WorkId is not Guid w || workIds.Contains(w)) && (x.RepairId is not Guid r || repairIds.Contains(r))).ToList(),
         Rules = f.Rules, Work = work.Select(x => x with { Cost = 0 }).ToList(),

@@ -9,6 +9,8 @@ public sealed class FleetDb(DbContextOptions<FleetDb> options) : DbContext(optio
     internal DbSet<Checkpoint> Checkpoints => Set<Checkpoint>();
     internal DbSet<StoredOperation> Operations => Set<StoredOperation>();
 
+    internal DbSet<StoredDelta> Changes => Set<StoredDelta>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Machine>().ToTable("equipment").HasIndex(x => x.Inventory).IsUnique();
@@ -30,7 +32,9 @@ public sealed class FleetDb(DbContextOptions<FleetDb> options) : DbContext(optio
         b.Entity<Attachment>().HasOne<Machine>().WithMany().HasForeignKey(x => x.MachineId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Attachment>().HasOne<Work>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Attachment>().HasOne<Repair>().WithMany().HasForeignKey(x => x.RepairId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<PlanningPolicy>().ToTable("planning_settings");
         b.Entity<AuditEntry>().ToTable("audit_log");
+        b.Entity<StoredDelta>().ToTable("fleet_changes").HasKey(x=>x.Version);
         b.Entity<Checkpoint>().ToTable("fleet_checkpoint").Property(x => x.Version).IsConcurrencyToken();
         b.Entity<StoredOperation>().ToTable("sync_operations").HasIndex(x => x.Version);
         b.Entity<Machine>().HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.NoAction);
@@ -44,6 +48,7 @@ public sealed class FleetDb(DbContextOptions<FleetDb> options) : DbContext(optio
         b.Entity<WorkEvent>().HasOne<Work>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Repair>().HasOne<Machine>().WithMany().HasForeignKey(x => x.MachineId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Repair>().HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Repair>().HasOne<Employee>().WithMany().HasForeignKey(x=>x.ReportedBy).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Part>().HasOne<Supplier>().WithMany().HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<StockMove>().HasOne<Part>().WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<StockMove>().HasOne<Work>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.NoAction);
@@ -72,4 +77,10 @@ internal sealed class StoredOperation
     public string Body { get; set; } = "";
     public string Actor { get; set; } = "";
     public bool Pending { get; set; }
+}
+
+internal sealed class StoredDelta
+{
+    public long Version { get; set; }
+    public string Body { get; set; } = "";
 }

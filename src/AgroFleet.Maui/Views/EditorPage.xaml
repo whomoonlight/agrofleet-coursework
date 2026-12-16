@@ -10,6 +10,7 @@
             <Border Stroke="{AppThemeBinding Light=#CCDAD0, Dark=#395346}" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}" StrokeShape="RoundRectangle 8" Padding="6,0">
               <Grid>
                 <Entry IsVisible="{Binding IsText}" Text="{Binding Text}" IsPassword="{Binding IsPassword}" MinimumHeightRequest="46"/>
+                <CheckBox IsVisible="{Binding IsToggle}" IsChecked="{Binding IsChecked}" MinimumHeightRequest="46"/>
                 <Picker IsVisible="{Binding IsChoice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}"
                         ItemDisplayBinding="{Binding Name, x:DataType=vm:Choice}" MinimumHeightRequest="46"/>
               </Grid>

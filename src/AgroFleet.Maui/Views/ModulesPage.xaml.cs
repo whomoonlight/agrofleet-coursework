@@ -26,7 +26,8 @@ public partial class ModulesPage : ContentPage
         foreach (var (name,hint) in new (string,string)[]
         {
             ("Эксплуатация","Смены, моточасы, обработанная площадь"), ("Регламенты","Интервалы и правила технического обслуживания"),
-            ("Ремонт","Неисправности и история ремонта"), ("Склад","Запчасти, приход и резервы"),
+            ("Ремонт","Неисправности и история ремонта"), ("Склад","Запчасти, инвентаризация и резервы"),
+            ("Складские операции","Приход, списание, корректировка и цена"),
             ("Сотрудники","Ответственные за технику и работы"), ("Подразделения","Структура предприятия"),
             ("Поставщики","Справочник поставщиков"), ("Расходы","Заправки и эксплуатационные расходы"),
             ("История операций","Журнал изменений")
@@ -48,7 +49,7 @@ public partial class ModulesPage : ContentPage
             await Shell.Current.Navigation.PushAsync(page);
         }));
         cards.Add(Section("Отчёты", "Таблицы по парку, работам и складу в XLSX и PDF", ExportReport));
-        cards.Add(Section("Импорт техники", "Проверка, просмотр и загрузка CSV", Import));
+        if (vm.CanManage) cards.Add(Section("Импорт техники", "Проверка, просмотр и загрузка CSV", Import));
         cards.Add(Section("Резервная копия", "Сохранение и восстановление учебной базы", Backup));
         cards.Add(Section("Организация", "Название в заголовке отчётов", Organization));
         cards.Add(Section("Настройки","Тема, напоминания и информация о подключении",async ()=>
@@ -96,14 +97,34 @@ public partial class ModulesPage : ContentPage
         await using var stream = await file.OpenReadAsync();
         string text = await PortableData.ReadText(stream,256*1024);
         await vm.Refresh();
-        var result = PortableData.ReadMachines(text,vm.State,vm.Today);
-        if (result.Errors.Count > 0 || result.Machines.Count == 0)
+        var header=PortableData.CsvHeader(text);
+        if (PortableData.MachineColumns.All(key=>header.Contains(key,StringComparer.OrdinalIgnoreCase)))
+            await ConfirmImport(text);
+        else
+            await vm.MapImport(header,map=>ConfirmImport(text,map));
+    }
+
+    private async Task ConfirmImport(string csv,IReadOnlyDictionary<string,string>? mapping=null)
+    {
+        var shell=Shell.Current;
+        var result=PortableData.ReadMachines(csv,vm.State,vm.Today,mapping);
+        if (result.Errors.Count>0)
         {
-            await shell.DisplayAlertAsync("Импорт",result.Errors.Count == 0 ? "Файл не содержит машин." :
-                string.Join("\n",result.Errors.Take(20)),"Закрыть");
+            if (await shell.DisplayAlertAsync("Ошибки импорта",string.Join("\n",result.Errors.Take(12)),
+                "Поделиться отчётом","Закрыть"))
+            {
+                string file=Path.Combine(FileSystem.CacheDirectory,"AgroFleet-import-errors.txt");
+                await File.WriteAllLinesAsync(file,result.Errors);
+                await Share.Default.RequestAsync(new ShareFileRequest("Ошибки импорта",new ShareFile(file,"text/plain")));
+            }
             return;
         }
-        var preview = string.Join("\n",result.Machines.Take(8).Select(x=>$"{x.Inventory}  {x.Model}, {x.Year}"));
+        if (result.Machines.Count==0)
+        {
+            await shell.DisplayAlertAsync("Импорт","Файл не содержит машин.","Закрыть");
+            return;
+        }
+        var preview=string.Join("\n",result.Machines.Take(8).Select(x=>$"{x.Inventory}  {x.Model}, {x.Year}"));
         if (!await shell.DisplayAlertAsync("Подтвердите импорт",$"К добавлению {result.Machines.Count}\n\n"+preview,"Импортировать","Отмена")) return;
         await vm.ImportMachines(result.Machines);
         await shell.DisplayAlertAsync("Импорт",$"Добавлено машин: {result.Machines.Count}","Готово");

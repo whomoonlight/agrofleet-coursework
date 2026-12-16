@@ -82,13 +82,19 @@ public static class Reports
                 rows = [new object?[] {summary.Total,summary.Ready,summary.Repair,summary.Service,summary.Readiness*100}];
                 break;
             case 10:
-                columns = ["Машина","Заявка","Начало в периоде","Конец в периоде","Дней по заявке"];
-                rows = f.Repairs.Where(x => x.Opened <= last && (x.Closed ?? today) >= first)
-                    .Select(x =>
+                columns = ["Машина","Заявка","Начало в периоде","Конец в периоде","Часы","Оценка, руб."];
+                rows = f.Repairs.Where(x=>x.Started.HasValue && x.Status!=RepairStatus.Cancelled &&
+                    x.Started<=last && (x.Closed ?? today)>=first)
+                    .Select(x=>
                     {
-                        var start = x.Opened < first ? first : x.Opened;
+                        var started=x.Started!.Value;
+                        var start = started < first ? first : started;
                         var end = (x.Closed ?? today) > last ? last : x.Closed ?? today;
-                        return new object?[] {Machine(x.MachineId),x.Description,start,end,Math.Max(0,end.DayNumber-start.DayNumber)};
+                        decimal estimated = Math.Max(0,(end.DayNumber-start.DayNumber+1)*24m);
+                        if (x.DowntimeHours is decimal time)
+                            estimated=Math.Max(0,Math.Min(estimated,time-(start.DayNumber-started.DayNumber)*24m));
+                        decimal? cost=f.Policy.DowntimeKopecksPerHour>0 ? estimated*f.Policy.DowntimeKopecksPerHour/100m : null;
+                        return new object?[] {Machine(x.MachineId),x.Description,start,end,estimated,cost};
                     });
                 break;
             case 11:
