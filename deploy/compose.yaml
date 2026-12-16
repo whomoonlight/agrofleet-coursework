@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17-alpine
+    image: ${POSTGRES_IMAGE:-public.ecr.aws/docker/library/postgres:17-alpine}
     environment:
       POSTGRES_DB: agrofleet
       POSTGRES_USER: agrofleet

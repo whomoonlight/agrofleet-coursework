@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml" x:Class="AgroFleet.Maui.App">
+  <Application.Resources>
+    <Color x:Key="Ink">#1D3329</Color>
+    <Color x:Key="Muted">#4E665C</Color>
+    <Color x:Key="Green">#185641</Color>
+    <Color x:Key="Paper">#F1F4EE</Color>
+    <Color x:Key="Surface">#FFFFFF</Color>
+    <Color x:Key="Line">#CCDAD0</Color>
+    <Style TargetType="ContentPage">
+      <Setter Property="BackgroundColor" Value="{StaticResource Paper}"/>
+    </Style>
+    <Style TargetType="Label">
+      <Setter Property="TextColor" Value="{StaticResource Ink}"/>
+      <Setter Property="FontSize" Value="14"/>
+    </Style>
+    <Style TargetType="Label" x:Key="Title">
+      <Setter Property="FontSize" Value="30"/>
+      <Setter Property="FontAttributes" Value="Bold"/>
+      <Setter Property="TextColor" Value="{StaticResource Ink}"/>
+    </Style>
+    <Style TargetType="Label" x:Key="MutedText">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="TextColor" Value="{StaticResource Muted}"/>
+    </Style>
+    <Style TargetType="Button">
+      <Setter Property="BackgroundColor" Value="{StaticResource Green}"/>
+      <Setter Property="TextColor" Value="White"/>
+      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="MinimumHeightRequest" Value="44"/>
+    </Style>
+    <Style TargetType="Button" x:Key="Secondary">
+      <Setter Property="BackgroundColor" Value="#E1EBDF"/>
+      <Setter Property="TextColor" Value="{StaticResource Ink}"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="MinimumHeightRequest" Value="44"/>
+    </Style>
+    <Style TargetType="Entry"><Setter Property="TextColor" Value="{StaticResource Ink}"/></Style>
+    <Style TargetType="Picker"><Setter Property="TextColor" Value="{StaticResource Ink}"/></Style>
+    <Style TargetType="SearchBar"><Setter Property="TextColor" Value="{StaticResource Ink}"/></Style>
+  </Application.Resources>
+</Application>

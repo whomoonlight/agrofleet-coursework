@@ -58,7 +58,7 @@ public sealed class StoreTests
         await store.Apply(ok,"Механик",true);
         f=await store.Read();
         Assert.Equal(p.Opening-2,f.Balance(p));
-        Assert.Single(f.Stock.Where(x=>x.WorkId==work.Id));
+        Assert.Single(f.Stock,x=>x.WorkId==work.Id);
         Assert.Equal(WorkStatus.Completed,f.Work.Single(x=>x.Id==work.Id).Status);
     }
 

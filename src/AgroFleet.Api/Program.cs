@@ -12,6 +12,19 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 
+if (args is ["--hash-password", var accountName])
+{
+    var password = Console.ReadLine();
+    if (string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(accountName))
+    {
+        Console.Error.WriteLine("Укажите имя пользователя и передайте пароль по стандартному вводу.");
+        Environment.ExitCode = 2;
+        return;
+    }
+    Console.WriteLine(new PasswordHasher<string>().HashPassword(accountName,password));
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var cfg = builder.Configuration;
 bool devSqlite = cfg.GetValue<bool>("Agro:DevSqlite") && builder.Environment.IsDevelopment();

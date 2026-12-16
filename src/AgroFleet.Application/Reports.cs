@@ -120,7 +120,7 @@ public static class Reports
             new XDocument(xml).Save(stream);
         }
         XElement Relation(string type,string path) => new(rel+"Relationships",
-            new XElement(rel+"Relationship",new XAttribute("Id","rId1"),new XAttribute("Type",docrel+"/"+type),new XAttribute("Target",path)));
+            new XElement(rel+"Relationship",new XAttribute("Id","rId1"),new XAttribute("Type",docrel.NamespaceName+"/"+type),new XAttribute("Target",path)));
         Put("[Content_Types].xml",new(ct+"Types",
             new XElement(ct+"Default",new XAttribute("Extension","rels"),new XAttribute("ContentType","application/vnd.openxmlformats-package.relationships+xml")),
             new XElement(ct+"Override",new XAttribute("PartName","/xl/workbook.xml"),new XAttribute("ContentType","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")),
