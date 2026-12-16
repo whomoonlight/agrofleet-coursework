@@ -1,0 +1,76 @@
+using AgroFleet.Application;
+using AgroFleet.Domain;
+using AgroFleet.Infrastructure;
+using Xunit;
+
+namespace AgroFleet.IntegrationTests;
+
+public sealed class StoreTests
+{
+    private static readonly DateOnly Day = new(2026,12,16);
+
+    [Fact]
+    public async Task ReopenSyncConflictAndIdempotency()
+    {
+        await using var folder=new TestFolder();
+        var client=FleetStore.Sqlite(folder.File("device-a.db"));
+        var other=FleetStore.Sqlite(folder.File("device-b.db"));
+        var server=FleetStore.Sqlite(folder.File("server.db"));
+        var demo=FleetDemo.Create(Day);
+        await client.Initialize(demo);await other.Initialize(demo);await server.Initialize(demo);
+        var m=(await client.Read()).Machines[1];
+        var cmd=FleetOperations.New(await client.Read(),"machine.save",m with { Notes="Из офлайн-клиента" },Day);
+        await client.Apply(cmd,"Инженер",true);
+        var restarted=FleetStore.Sqlite(folder.File("device-a.db"));
+        Assert.Equal(cmd.Id,(await restarted.Pending()).Single().Id);
+        Assert.Contains(await restarted.Pending(),x=>x.ExpectedRevision==0);
+        var receipt=await server.Apply(cmd,"Инженер",false);
+        Assert.Equal(receipt,await server.Apply(cmd,"Инженер",false));
+        var stale=FleetOperations.New(await other.Read(),"machine.save",m with { Notes="Ранние данные" },Day);
+        var conflict=await Assert.ThrowsAsync<ConflictException>(()=>server.Apply(stale,"Другой инженер",false));
+        Assert.Equal(1,conflict.Revision);
+        await restarted.Acknowledge(cmd.Id);
+        await other.ReplaceWith(await server.Read());
+        Assert.Empty(await restarted.Pending());
+        Assert.Equal("Из офлайн-клиента",(await other.Read()).Machines.Single(x=>x.Id==m.Id).Notes);
+    }
+
+    [Fact]
+    public async Task CompletionAndWarehouseAreAtomic()
+    {
+        await using var folder=new TestFolder();
+        var store=FleetStore.Sqlite(folder.File("test.db"));
+        await store.Initialize(FleetDemo.Create(Day));
+        var f=await store.Read();
+        var p=f.Parts.First(x=>x.Opening>=3);
+        var work=f.Work.First(x=>x.Status==WorkStatus.Scheduled);
+        var reserve=new Reservation(Guid.NewGuid(),p.Id,2,work.Id,false);
+        await store.Apply(FleetOperations.New(f,"stock.reserve",reserve,Day),"Механик",true);
+        f=await store.Read();
+        Assert.Equal(p.Opening-2,f.Available(p));
+        var invalid=FleetOperations.New(f,"work.complete",new Complete(work.Id,0,"",[new(p.Id,p.Opening+1)]),Day);
+        await Assert.ThrowsAsync<RuleViolation>(()=>store.Apply(invalid,"Механик",true));
+        f=await store.Read();
+        Assert.Equal(p.Opening-2,f.Available(p));
+        Assert.Equal(WorkStatus.Scheduled,f.Work.Single(x=>x.Id==work.Id).Status);
+        var ok=FleetOperations.New(f,"work.complete",new Complete(work.Id,0,"",[new(p.Id,2)]),Day);
+        await store.Apply(ok,"Механик",true);
+        await store.Apply(ok,"Механик",true);
+        f=await store.Read();
+        Assert.Equal(p.Opening-2,f.Balance(p));
+        Assert.Single(f.Stock.Where(x=>x.WorkId==work.Id));
+        Assert.Equal(WorkStatus.Completed,f.Work.Single(x=>x.Id==work.Id).Status);
+    }
+
+    private sealed class TestFolder : IAsyncDisposable
+    {
+        private readonly DirectoryInfo folder=Directory.CreateTempSubdirectory("agro-test-");
+        public string File(string name)=>Path.Combine(folder.FullName,name);
+        public ValueTask DisposeAsync()
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            folder.Delete(true);
+            return ValueTask.CompletedTask;
+        }
+    }
+}

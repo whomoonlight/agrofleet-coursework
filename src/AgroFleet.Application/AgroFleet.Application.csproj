@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../AgroFleet.Domain/AgroFleet.Domain.csproj" />
+    <ProjectReference Include="../AgroFleet.Contracts/AgroFleet.Contracts.csproj" />
+  </ItemGroup>
+</Project>

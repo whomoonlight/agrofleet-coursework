@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../AgroFleet.Infrastructure/AgroFleet.Infrastructure.csproj" />
+    <ProjectReference Include="../AgroFleet.Application/AgroFleet.Application.csproj" />
+    <ProjectReference Include="../AgroFleet.Contracts/AgroFleet.Contracts.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
+  </ItemGroup>
+</Project>

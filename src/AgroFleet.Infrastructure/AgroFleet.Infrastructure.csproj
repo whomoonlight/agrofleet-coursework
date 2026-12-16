@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../AgroFleet.Application/AgroFleet.Application.csproj" />
+    <ProjectReference Include="../AgroFleet.Domain/AgroFleet.Domain.csproj" />
+    <ProjectReference Include="../AgroFleet.Contracts/AgroFleet.Contracts.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.0" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+  </ItemGroup>
+</Project>
