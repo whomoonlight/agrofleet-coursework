@@ -1,0 +1,15 @@
+  AgroFleet.Domain -> ./src/AgroFleet.Domain/bin/Debug/net10.0/AgroFleet.Domain.dll
+  AgroFleet.Contracts -> ./src/AgroFleet.Contracts/bin/Debug/net10.0/AgroFleet.Contracts.dll
+  AgroFleet.Application -> ./src/AgroFleet.Application/bin/Debug/net10.0/AgroFleet.Application.dll
+  AgroFleet.Infrastructure -> ./src/AgroFleet.Infrastructure/bin/Debug/net10.0/AgroFleet.Infrastructure.dll
+  AgroFleet.Maui -> ./src/AgroFleet.Maui/bin/Debug/net10.0-android/android-arm64/AgroFleet.Maui.dll
+  AgroFleet.Domain -> ./src/AgroFleet.Domain/bin/Debug/net10.0/AgroFleet.Domain.dll
+  AgroFleet.Contracts -> ./src/AgroFleet.Contracts/bin/Debug/net10.0/AgroFleet.Contracts.dll
+  AgroFleet.Application -> ./src/AgroFleet.Application/bin/Debug/net10.0/AgroFleet.Application.dll
+  AgroFleet.Infrastructure -> ./src/AgroFleet.Infrastructure/bin/Debug/net10.0/AgroFleet.Infrastructure.dll
+
+Сборка успешно завершена.
+    Предупреждений: 0
+    Ошибок: 0
+
+Прошло времени 00:00:53.01

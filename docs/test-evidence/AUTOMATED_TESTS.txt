@@ -1,0 +1,14 @@
+  AgroFleet.Domain -> ./src/AgroFleet.Domain/bin/Debug/net10.0/AgroFleet.Domain.dll
+  AgroFleet.Contracts -> ./src/AgroFleet.Contracts/bin/Debug/net10.0/AgroFleet.Contracts.dll
+  AgroFleet.Application -> ./src/AgroFleet.Application/bin/Debug/net10.0/AgroFleet.Application.dll
+  AgroFleet.Infrastructure -> ./src/AgroFleet.Infrastructure/bin/Debug/net10.0/AgroFleet.Infrastructure.dll
+  AgroFleet.IntegrationTests -> ./tests/AgroFleet.IntegrationTests/bin/Debug/net10.0/AgroFleet.IntegrationTests.dll
+Тестовый запуск для ./tests/AgroFleet.IntegrationTests/bin/Debug/net10.0/AgroFleet.IntegrationTests.dll (.NETCoreApp,Version=v10.0)
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+
+Пройден!   : не пройдено     0, пройдено     4, пропущено     0, всего     4, длительность 1 s. - AgroFleet.IntegrationTests.dll (net10.0)
+  AgroFleet.UnitTests -> ./tests/AgroFleet.UnitTests/bin/Debug/net10.0/AgroFleet.UnitTests.dll
+Тестовый запуск для ./tests/AgroFleet.UnitTests/bin/Debug/net10.0/AgroFleet.UnitTests.dll (.NETCoreApp,Version=v10.0)
+Общее количество тестовых файлов (1), соответствующих указанному шаблону.
+
+Пройден!   : не пройдено     0, пройдено    15, пропущено     0, всего    15, длительность 140 ms. - AgroFleet.UnitTests.dll (net10.0)

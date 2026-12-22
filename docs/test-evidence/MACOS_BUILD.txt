@@ -1,0 +1,13 @@
+  AgroFleet.Domain -> ./src/AgroFleet.Domain/bin/Debug/net10.0/AgroFleet.Domain.dll
+  AgroFleet.Contracts -> ./src/AgroFleet.Contracts/bin/Debug/net10.0/AgroFleet.Contracts.dll
+  AgroFleet.Application -> ./src/AgroFleet.Application/bin/Debug/net10.0/AgroFleet.Application.dll
+  AgroFleet.Infrastructure -> ./src/AgroFleet.Infrastructure/bin/Debug/net10.0/AgroFleet.Infrastructure.dll
+$DOTNET_ROOT/packs/Microsoft.MacCatalyst.Sdk.net10.0_26.0/26.0.11017/targets/Xamarin.Shared.Sdk.targets(2382,3): error : This version of .NET for MacCatalyst (26.0.11017) requires Xcode 26.0. The current version of Xcode is 27.3. Either install Xcode 26.0, or use a different version of .NET for MacCatalyst. See https://aka.ms/xcode-requirement for more information. [./src/AgroFleet.Maui/AgroFleet.Maui.csproj]
+
+Ошибка сборки.
+
+$DOTNET_ROOT/packs/Microsoft.MacCatalyst.Sdk.net10.0_26.0/26.0.11017/targets/Xamarin.Shared.Sdk.targets(2382,3): error : This version of .NET for MacCatalyst (26.0.11017) requires Xcode 26.0. The current version of Xcode is 27.3. Either install Xcode 26.0, or use a different version of .NET for MacCatalyst. See https://aka.ms/xcode-requirement for more information. [./src/AgroFleet.Maui/AgroFleet.Maui.csproj]
+    Предупреждений: 0
+    Ошибок: 1
+
+Прошло времени 00:00:00.78

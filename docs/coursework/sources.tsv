@@ -9,3 +9,12 @@ SQLite. SQLite Foreign Key Support.	https://www.sqlite.org/foreignkeys.html
 PostgreSQL Global Development Group. PostgreSQL 17 Documentation. Transaction Isolation. § 13.2.	https://www.postgresql.org/docs/17/transaction-iso.html
 Жиздюк А. А., Буйлов В. Н., Чумакова С. В., Ахильбеков М. Н. Применение цифровых двойников технологических машин в АПК при эксплуатации и сервисном обслуживании // Агроинженерия. 2025. Т. 27, № 1. С. 20–25. DOI 10.26897/2687-1149-2025-1-20-25.	https://doi.org/10.26897/2687-1149-2025-1-20-25
 Shykhmat A., Veres Z. Agriculture Vehicles Predictive Maintenance With Telemetry, Maintenance History and Geospatial Data. 2024. Vol. 9, no. 2. P. 134–139. DOI 10.23939/acps2024.02.134.	https://doi.org/10.23939/acps2024.02.134
+ГОСТ 20793–2023. Тракторы и машины сельскохозяйственные. Техническое обслуживание. Введён в действие 01.07.2023 приказом Росстандарта от 15.05.2023 № 317-ст.	https://protect.gost.ru/gost/details/d6279e74-1935-47d9-a4c1-fa4823eeb253
+АгроСигнал. Руководство пользователя системы «АгроСигнал.Эксперт». Разделы «Техническое обслуживание», «Отчёты», «План-факт ремонтов». С. 234–236, 324.	https://agrosignal.com/Rukovodstvo_Agrosignal_ekspert.pdf
+АгроСигнал. Обновления системы, июль 2025 года. Мобильное приложение механизатора, списание запчастей и отчёт по ремонту.	https://agrosignal.com/articles/obnovleniya-sistemy-iyul-25/
+John Deere. Operations Center Update. January 2023. P. 1.	https://www.deere.com/assets/pdfs/common/products/technology-products/precision-ag-technology/data-management/operations-center/jan2023-release-notes.pdf
+Schuett M. Service Entries in Fleetio Go. Fleetio Help Center. Updated 26.03.2026.	https://help.fleetio.com/en_US/service-entries-in-fleetio-go
+Fleetio. Print, Export, and Share Reports. Fleetio Help Center.	https://help.fleetio.com/en_US/print-export-and-share-reports-5
+Microsoft. Using Transactions. Entity Framework Core Documentation.	https://learn.microsoft.com/en-us/ef/core/saving/transactions
+Microsoft. Configure JWT Bearer Authentication in ASP.NET Core. Документация ASP.NET Core 10.	https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication?view=aspnetcore-10.0
+Digital twin-based approaches for agricultural machinery damage prediction and maintenance. A review // Journal of Computational Design and Engineering. 2025. Vol. 12, no. 10. P. 87–117. DOI 10.1093/jcde/qwaf097.	https://doi.org/10.1093/jcde/qwaf097

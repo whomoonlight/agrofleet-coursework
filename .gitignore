@@ -14,3 +14,13 @@
 artifacts/
 
 .presentation-qa/
+
+# Временные файлы сборки LaTeX
+/coursework/*.aux
+/coursework/*.fdb_latexmk
+/coursework/*.fls
+/coursework/*.log
+/coursework/*.out
+/coursework/*.toc
+/coursework/*.xdv
+/coursework/*.synctex.gz

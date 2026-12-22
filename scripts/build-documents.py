@@ -2,6 +2,7 @@
 import json
 import re
 import sys
+import textwrap
 from pathlib import Path
 
 from docx import Document
@@ -14,8 +15,10 @@ from docx.shared import Cm, Pt, RGBColor
 root = Path(__file__).resolve().parents[1]
 src = root / "docs" / "coursework"
 out = root / "artifacts"
-TITLE = "Учёт сельскохозяйственной техники и планирование обслуживания"
-STUDENT = "Красовский Богдан Александрович"
+META = json.loads((src / "coursework_metadata.json").read_text(encoding="utf-8"))
+TITLE = META["title"]
+STUDENT = META["student"]
+GROUP = META["group"]
 source_lines = (src / "chapters.md").read_text(encoding="utf-8").splitlines()
 
 def field_mark(p, kind):
@@ -78,6 +81,9 @@ def styles(doc, coursework):
             pf.tab_stops.add_tab_stop(Cm(17.3),WD_TAB_ALIGNMENT.RIGHT,WD_TAB_LEADER.DOTS)
         if name in ("Caption","Подпись таблицы","Библиография","Ячейка","Листинг"):
             pf.line_spacing = 1.15
+        if name == "Листинг":
+            pf.widow_control = False
+            pf.space_after = Pt(0)
         if name == "Подпись таблицы":
             pf.keep_with_next = True
             pf.space_before = Pt(6)
@@ -96,14 +102,17 @@ def heading(doc,text,level=1,new_page=False):
     return p
 
 def cover(doc):
+    def detail(key):
+        return META[key] or "_________________________________________"
+    institution = META["university"].split(" – ",1)
     labels = [
         "Министерство сельского хозяйства Российской Федерации",
         "Федеральное государственное бюджетное образовательное учреждение высшего образования",
-        "Российский государственный аграрный университет –",
-        "МСХА имени К. А. Тимирязева",
-        "Институт _________________________________________",
-        "Кафедра _________________________________________",
-        "Направление подготовки ___________________________",
+        institution[0] + " –",
+        institution[1],
+        "Институт " + detail("institute"),
+        "Кафедра " + detail("department"),
+        "Направление подготовки " + detail("degree_programme"),
     ]
     for index,label in enumerate(labels):
         p = doc.add_paragraph(label,"Титульный блок")
@@ -112,15 +121,16 @@ def cover(doc):
     p = doc.add_paragraph("КУРСОВАЯ РАБОТА","Титульный блок")
     p.paragraph_format.space_before = Pt(42)
     p.runs[0].bold = True
-    doc.add_paragraph("по дисциплине «Разработка профессиональных приложений»","Титульный блок")
+    doc.add_paragraph(f"по дисциплине «{META['discipline']}»","Титульный блок")
     p = doc.add_paragraph(TITLE,"Титульный блок")
     p.runs[0].bold = True
     p.paragraph_format.space_before = Pt(12)
     for index,label in enumerate([
-        f"Выполнил студент группы ДЭ 21-25",
+        f"Выполнил студент группы {GROUP}",
         STUDENT,
+        "Курс " + (META["course"] or "________"),
         "Подпись ___________________",
-        "Руководитель __________________________",
+        "Руководитель " + (META["supervisor"] or "__________________________"),
         "Дата защиты __________________________",
         "Оценка ______________________________",
     ]):
@@ -129,14 +139,14 @@ def cover(doc):
         p.paragraph_format.left_indent = Cm(7.5)
         if index == 0:
             p.paragraph_format.space_before = Pt(33)
-    p = doc.add_paragraph("Москва 2026","Титульный блок")
+    p = doc.add_paragraph(f"{META['city']} {META['year']}","Титульный блок")
     p.paragraph_format.space_before = Pt(48)
 
 def preliminary(doc,page_map,cached_toc):
     cover(doc)
     heading(doc,"Задание на курсовую работу",0,True)
     doc.add_paragraph("Проект задания для согласования с руководителем", "Титульный блок")
-    doc.add_paragraph(f"Студент {STUDENT}, группа ДЭ 21-25.")
+    doc.add_paragraph(f"Студент {STUDENT}, группа {GROUP}.")
     doc.add_paragraph(f"Тема работы — «{TITLE}».")
     doc.add_paragraph("Исходные данные включают описания процессов эксплуатации и обслуживания, "
                       "первичные характеристики условного парка и учебную выборку для проверки.")
@@ -188,7 +198,7 @@ def add_link(paragraph,url):
     props.append(color)
     run.append(props)
     word = OxmlElement("w:t")
-    word.text = "Электронный ресурс"
+    word.text = url
     run.append(word)
     tag.append(run)
     paragraph._p.append(tag)
@@ -207,6 +217,7 @@ def make_table(doc,number,title,data):
         for cell,content in zip(row.cells,record):
             p = cell.paragraphs[0]
             p.style = "Ячейка"
+            p.paragraph_format.keep_with_next = index < len(data) - 1
             p.add_run(content).bold = index == 0
             if index == 0:
                 fill = OxmlElement("w:shd")
@@ -228,7 +239,7 @@ def article(pagemap, cached=True):
     doc = Document()
     styles(doc,True)
     preliminary(doc,pagemap,cached)
-    figures,tables = 0,0
+    figures,tables,listings = 0,0,0
     i = 0
     while i < len(source_lines):
         line = source_lines[i].strip()
@@ -261,12 +272,24 @@ def article(pagemap, cached=True):
             i += 1
             tables += 1
             make_table(doc,tables,line[7:],rows)
+        elif line.startswith("!listing "):
+            _,name,line_range,title = line.split(" ",3)
+            first,last = (int(n) for n in line_range.split(":"))
+            lines = (root/name).read_text(encoding="utf-8").splitlines()
+            block = textwrap.dedent("\n".join(lines[first-1:last])).splitlines()
+            if len(block) != last-first+1:
+                raise ValueError(f"Incorrect code excerpt {name}:{line_range}")
+            listings += 1
+            doc.add_paragraph(f"Листинг {listings} — {title} ({Path(name).name})","Подпись таблицы")
+            for index,source_line in enumerate(block):
+                p=doc.add_paragraph(source_line or " ","Листинг")
+                p.paragraph_format.keep_with_next = index < len(block)-1
         elif line.startswith("!formula "):
             add_formula(doc,line[9:])
         elif line == "!sources":
             for j,row in enumerate((src/"sources.tsv").read_text(encoding="utf-8").splitlines(),1):
                 title,url = row.split("\t")
-                p = doc.add_paragraph(f"{j}. {title} ","Библиография")
+                p = doc.add_paragraph(f"{j}. {title} URL ","Библиография")
                 add_link(p,url)
                 p.add_run(" (дата обращения 16.12.2026).")
         elif line == "!signature":
@@ -280,7 +303,7 @@ def supporting(name,headline,filename,folder):
     doc = Document()
     styles(doc,False)
     heading(doc,headline)
-    doc.add_paragraph(f"AgroFleet.  {STUDENT}, ДЭ 21-25.")
+    doc.add_paragraph(f"AgroFleet. {STUDENT}, {GROUP}.")
     for line in (src/filename).read_text(encoding="utf-8").splitlines():
         if line.startswith("# "):
             heading(doc,line[2:],2)

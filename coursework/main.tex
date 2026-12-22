@@ -1,0 +1,39 @@
+% !TEX program = xelatex
+\documentclass{timcw}
+
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{fvextra}
+\usepackage{caption}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{labelsep=endash, font=small}
+\counterwithout{figure}{chapter}
+\counterwithout{table}{chapter}
+\captionsetup[figure]{name=Рисунок}
+\hypersetup{
+  pdftitle={Учёт сельскохозяйственной техники и планирование обслуживания},
+  pdfauthor={Красовский Богдан Александрович}
+}
+\setcounter{tocdepth}{1}
+\setcounter{secnumdepth}{1}
+\setlength{\emergencystretch}{2em}
+
+\cwtopic{Учёт сельскохозяйственной техники и планирование обслуживания}
+\cwcourse{2}
+\cwgroup{ДЭ 21-25}
+\cwstudent{Красовский Богдан Александрович}
+\cwcityyear{Москва 2026}
+\cwdirection{09.03.02 Информационные системы и технологии}
+\cwprofile{Большие данные и машинное обучение}
+
+\begin{document}
+\cwtitle
+\begin{singlespacing}
+\tableofcontents
+\end{singlespacing}
+\clearpage
+\input{report}
+\end{document}
