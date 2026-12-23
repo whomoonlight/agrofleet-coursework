@@ -47,6 +47,14 @@ public sealed class Workspace(FleetClient client)
         return ShellView.Navigation.PushAsync(page);
     }
 
+    public Task OpenRecords(string title) => OpenPage(new RecordsPage(this, title));
+
+    public async Task OpenCalendar()
+    {
+        await Refresh();
+        await OpenPage(new OperationsOverviewPage(this, true));
+    }
+
     public Task OpenAttachments(Guid machine,Guid? work=null,Guid? repair=null) =>
         OpenPage(new AttachmentPage(this,machine,work,repair,
             client.CanManage || work is not null && client.Role=="Mechanic" ||
@@ -161,7 +169,9 @@ public sealed class Workspace(FleetClient client)
                 $"{State.Parts.Find(p=>p.Id==x.PartId)?.Name} · {Date(x.Day)} · изменение {x.Delta:+#;-#;0}",
                 Rub(x.Cost))).ToList(),
             "Склад" => State.Parts.Where(x=>filter!="Низкий остаток" || State.Available(x)<=x.Minimum).OrderBy(x => x.Code).Select(x => Card($"{x.Code} · {x.Name}",
-                $"На складе {State.Balance(x)} {x.Unit} · доступно {State.Available(x)} · минимум {x.Minimum}\n{x.Category} · {x.Location}",
+                $"На складе {State.Balance(x)} {x.Unit} · доступно {State.Available(x)} · минимум {x.Minimum}\n{x.Category} · {x.Location}\n" +
+                $"Совместимость: {(string.IsNullOrWhiteSpace(x.CompatibleModels) ? "—" : x.CompatibleModels)} · {Rub(x.UnitPrice)} / {x.Unit} · " +
+                $"{State.Suppliers.Find(s=>s.Id==x.SupplierId)?.Name ?? "поставщик не указан"}",
                 State.Available(x)<=x.Minimum ? "Низкий остаток" : "", () => PartActions(x.Id))).ToList(),
             "Сотрудники" => State.Employees.Select(x => Card(x.Name,
                 $"{x.Position} · {State.Departments.Find(d=>d.Id==x.DepartmentId)?.Name} · {x.Phone}","",

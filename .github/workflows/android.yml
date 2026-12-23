@@ -30,10 +30,11 @@ jobs:
           dotnet-version: '10.0.100'
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/agrofleet-dotnet
-      - name: Install Android tooling
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
-          dotnet workload install maui-android --version 10.0.100
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Install .NET Android workload
+        run: dotnet workload install maui-android --version 10.0.100
       - name: Run business and SQLite tests
         run: dotnet test AgroFleet.sln --nologo
       - name: Build ARM64 APK

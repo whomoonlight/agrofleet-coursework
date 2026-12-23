@@ -30,7 +30,7 @@ public sealed class MigrationTests
             await store.Apply(operation, "Инженер", true);
             var reopened = FleetStore.Sqlite(path);
             await reopened.Initialize(null);
-            var saved = Assert.Single((await reopened.Read()).Expenses.Where(x => x.Id == fuel.Id));
+            var saved = Assert.Single((await reopened.Read()).Expenses, x => x.Id == fuel.Id);
             Assert.Equal(fuel, saved);
         }
         finally

@@ -8,6 +8,14 @@ public partial class RecordsPage : ContentPage
         InitializeComponent();
         Title = title;
         BindingContext = model = new Records(vm,title);
+        if (title == "План ТО")
+        {
+            PageActions.Children.Add(MachinePassportPage.Action("Календарь", vm.OpenCalendar));
+            PageActions.Children.Add(MachinePassportPage.Action("Регламенты", () => vm.OpenRecords("Регламенты")));
+        }
+        else if (title == "Склад")
+            PageActions.Children.Add(MachinePassportPage.Action("История движения", () => vm.OpenRecords("Складские операции")));
+        PageActions.IsVisible = PageActions.Children.Count > 0;
     }
     public void ApplyFilter(string filter)
     {

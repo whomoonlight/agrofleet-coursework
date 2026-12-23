@@ -12,6 +12,7 @@
         <Picker Title="Фильтр" ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}"/>
         <Button Grid.Column="1" Text="Обновить" Command="{Binding RefreshCommand}" Style="{StaticResource Secondary}"/>
       </Grid>
+      <HorizontalStackLayout x:Name="PageActions" Spacing="8" IsVisible="False"/>
       <Label Text="{Binding Header}" Style="{StaticResource MutedText}"/>
       <Label Text="{Binding Error}" TextColor="{AppThemeBinding Light=#9B2721, Dark=#FFA8A3}"/>
       <ActivityIndicator IsVisible="{Binding Busy}" IsRunning="{Binding Busy}"/>

@@ -34,14 +34,12 @@ public partial class ModulesPage : ContentPage
         })
             cards.Add(Section(name,hint,() =>
             {
-                var page = new RecordsPage(vm,name);
-                Shell.SetNavBarIsVisible(page,true);
-                return Shell.Current.Navigation.PushAsync(page);
+                return vm.OpenRecords(name);
             }));
         cards.Add(Section("ГСМ", "Заправки, объём и стоимость топлива",
             () => Shell.Current.Navigation.PushAsync(new FuelPage(vm))));
         cards.Add(Section("QR и поиск машины","Сканировать QR, загрузить изображение или найти по номеру",vm.LocateMachine));
-        cards.Add(Section("Календарь ТО","Назначения и регламентные даты по месяцам", () => OpenOverview(true)));
+        cards.Add(Section("Календарь ТО","Назначения и регламентные даты по месяцам", vm.OpenCalendar));
         cards.Add(Section("Уведомления","Сроки, неисправности и минимальные остатки", () => OpenOverview(false)));
         cards.Add(Section("Аналитика","Расходы по месяцам", async () =>
         {
