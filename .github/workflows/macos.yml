@@ -6,7 +6,7 @@ on:
       runner:
         description: GitHub-hosted macOS image
         type: choice
-        default: macos-26
+        default: macos-26-intel
         options:
           - macos-26
           - macos-15
@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   macos:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
@@ -52,7 +52,7 @@ jobs:
           app="$(find "$output" -maxdepth 1 -name '*.app' -type d -print -quit)"
           test -n "$app"
           executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/$executable"
+          lipo "$app/Contents/MacOS/$executable" -verify_arch arm64
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict "$app"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/AgroFleet-macOS-arm64.zip"
