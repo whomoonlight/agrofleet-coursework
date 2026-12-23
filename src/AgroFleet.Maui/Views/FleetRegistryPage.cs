@@ -109,7 +109,7 @@ public sealed class FleetRegistryPage : ContentPage
                 $"{state.Hours(machine):0.##}", next, person, machine.Manufacturer, machine.Year.ToString(),
                 machine.Serial, machine.Commissioned.ToString("dd.MM.yyyy"), lastDate ?? "—"], status: machine.Status);
             var passport = MachinePassportPage.Action(machine.Inventory, () => vm.OpenPassport(machine.Id));
-            passport.Style = (Style)Application.Current!.Resources["Secondary"];
+            passport.Style = (Style)Microsoft.Maui.Controls.Application.Current!.Resources["Secondary"];
             SemanticProperties.SetHint(passport, "Открыть паспорт машины");
             row.Add(passport, 0, 0);
             rows.Children.Add(row);
