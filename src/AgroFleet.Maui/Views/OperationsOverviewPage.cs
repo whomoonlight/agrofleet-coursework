@@ -40,7 +40,7 @@ public sealed class OperationsOverviewPage : ContentPage
             date.DateSelected+=(_,_)=>Show();
             body.Children.Add(date);
             if (workspace.CanManage)
-                body.Children.Add(MachinePassportPage.Action("Добавить работу ТО",workspace.ManualWork));
+                body.Children.Add(MachinePassportPage.Action("Добавить работу ТО",() => workspace.ManualWork()));
         }
         body.Children.Add(rows);
         Content=new ScrollView { Content=body };
