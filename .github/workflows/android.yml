@@ -9,6 +9,7 @@ on:
       - 'global.json'
       - 'Directory.Build.props'
       - 'src/**'
+      - 'tests/**'
 
 permissions:
   contents: read
