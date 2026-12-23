@@ -9,6 +9,8 @@ AgroFleet ведёт реестр техники, историю смен и р�
 - [Установка и команды запуска](docs/INSTALLATION.md)
 - [Протокол испытаний](docs/TEST_REPORT.md)
 - [Архитектура и схема данных](docs/ARCHITECTURE.md)
+- [Функции 0.3 и сценарий защиты](docs/MODERNIZATION.md)
+- [Статус проверки](STATUS.md)
 
 Клиент .NET MAUI настроен для Android и macOS через Mac Catalyst. APK проверен на Android 11 ARM64. Сборка для Apple Silicon проверена на macOS 26.6.2. Для запуска готового приложения Xcode не нужен. [Сборка macOS](https://github.com/whomoonlight/agrofleet-coursework/actions/runs/51229791131)
 
