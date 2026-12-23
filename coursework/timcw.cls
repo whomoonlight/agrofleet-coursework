@@ -331,16 +331,16 @@
 
 % --- Удобные команды для Введения, Заключения, Приложений ---
 \newcommand{\intro}{%
-  \addcontentsline{toc}{chapter}{Введение}%
   \chapter*{Введение}%
+  \addcontentsline{toc}{chapter}{Введение}%
 }
 
 \newcommand{\conclusion}{%
-  \addcontentsline{toc}{chapter}{Заключение}%
   \chapter*{Заключение}%
+  \addcontentsline{toc}{chapter}{Заключение}%
 }
 
 \newcommand{\applications}{%
-  \addcontentsline{toc}{chapter}{Приложения}%
   \chapter*{Приложения}%
+  \addcontentsline{toc}{chapter}{Приложения}%
 }

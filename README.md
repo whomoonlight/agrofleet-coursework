@@ -4,7 +4,7 @@
 
 AgroFleet ведёт реестр техники, историю смен и ремонтов, формирует план ТО по календарному сроку, моточасам и пробегу. Учебный парк из 40 машин доступен без сети. Синхронизация с ASP.NET Core API и PostgreSQL проверена в локальном окружении.
 
-- [Курсовая работа в PDF](coursework/AgroFleet.pdf)
+- [Курсовой проект в PDF](coursework/AgroFleet.pdf)
 - [Исходники LaTeX и инструкция сборки](coursework/README.md)
 - [Установка и команды запуска](docs/INSTALLATION.md)
 - [Протокол испытаний](docs/TEST_REPORT.md)

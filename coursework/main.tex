@@ -6,12 +6,14 @@
 \usepackage{longtable}
 \usepackage{fvextra}
 \usepackage{caption}
+\usepackage{placeins}
 \usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 
 \captionsetup{labelsep=endash, font=small}
 \counterwithout{figure}{chapter}
 \counterwithout{table}{chapter}
+\counterwithout{equation}{chapter}
 \captionsetup[figure]{name=Рисунок}
 \hypersetup{
   pdftitle={Учёт сельскохозяйственной техники и планирование обслуживания},
@@ -20,6 +22,18 @@
 \setcounter{tocdepth}{1}
 \setcounter{secnumdepth}{1}
 \setlength{\emergencystretch}{2em}
+\geometry{left=25mm,right=10mm,top=20mm,bottom=20mm,headheight=15pt,headsep=3mm}
+\setlength{\parindent}{1.25cm}
+
+\makeatletter
+\renewcommand*{\ps@plain}{%
+  \let\@oddfoot\@empty
+  \let\@evenfoot\@empty
+  \def\@oddhead{\normalfont\small\hfil\makebox[0pt]{\thepage}\hfil\kern15mm}%
+  \let\@evenhead\@oddhead
+}
+\makeatother
+\pagestyle{plain}
 
 \cwtopic{Учёт сельскохозяйственной техники и планирование обслуживания}
 \cwcourse{2}
@@ -31,6 +45,7 @@
 
 \begin{document}
 \cwtitle
+\input{review}
 \begin{singlespacing}
 \tableofcontents
 \end{singlespacing}
