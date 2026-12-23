@@ -25,7 +25,11 @@ dotnet build src/AgroFleet.Maui/AgroFleet.Maui.csproj \
 
 Файл с суффиксом -Signed.apk находится в выходном каталоге Debug для Android. Проверка подписи выполняется командой apksigner verify --verbose.
 
-## Сборка Mac Catalyst
+## macOS на Apple Silicon
+
+[Workflow для Mac Catalyst](../.github/workflows/macos.yml) собирает приложение в GitHub Actions. В успешном запуске скачайте артефакт **AgroFleet-macOS-arm64**, распакуйте вложенный ZIP и откройте приложение. Для запуска собранного приложения локальный Xcode не нужен.
+
+## Локальная сборка Mac Catalyst
 
 Установите полную совместимую версию Xcode согласно версии нагрузки .NET, откройте Xcode и выполните его первоначальную настройку. Для сборки требуется Apple SDK Mac Catalyst. Состояние проверки зафиксировано в [протоколе испытаний](TEST_REPORT.md).
 
