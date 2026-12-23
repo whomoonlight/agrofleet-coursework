@@ -7,6 +7,7 @@ public partial class DashboardPage : ContentPage
     {
         InitializeComponent();
         BindingContext = model = new Dashboard(vm);
+        Content.BindingContext = model;
     }
     protected override async void OnAppearing()
     {

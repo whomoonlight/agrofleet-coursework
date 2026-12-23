@@ -8,10 +8,10 @@ public sealed class FleetRegistryPage : ContentPage
 {
     private static readonly string[] columns =
     [
-        "Номер", "Категория", "Марка", "Модель", "Год", "Серийный №", "Ввод в парк",
-        "Моточасы", "Состояние", "Ответственный", "Последнее ТО", "Следующее ТО", "Действия"
+        "Паспорт", "Модель", "Категория", "Состояние", "Моточасы", "Следующее ТО",
+        "Ответственный", "Марка", "Год", "Серийный №", "Ввод в парк", "Последнее ТО"
     ];
-    private static readonly double[] widths = [86, 126, 112, 122, 54, 118, 100, 92, 110, 150, 100, 125, 108];
+    private static readonly double[] widths = [96, 123, 122, 109, 94, 103, 140, 112, 51, 106, 100, 100];
 
     private readonly Workspace vm;
     private readonly SearchBar search = new() { Placeholder = "Номер, марка, модель или серийный номер" };
@@ -105,10 +105,13 @@ public sealed class FleetRegistryPage : ContentPage
             string next = nextDate?.ToString("dd.MM.yyyy") ??
                 (plan?.Plan?.HourLimit is decimal limit ? $"{limit:0.#} мч" : "—");
             string? lastDate = last[machine.Id].Max(x => x.Completed)?.ToString("dd.MM.yyyy");
-            var row = Row([machine.Inventory, machine.Category, machine.Manufacturer, machine.Model, machine.Year.ToString(),
-                machine.Serial, machine.Commissioned.ToString("dd.MM.yyyy"), $"{state.Hours(machine):0.##}",
-                Workspace.MachineState(machine.Status), person, lastDate ?? "—", next], status: machine.Status);
-            row.Add(MachinePassportPage.Action("Паспорт", () => vm.OpenPassport(machine.Id)), widths.Length - 1, 0);
+            var row = Row([machine.Inventory, machine.Model, machine.Category, Workspace.MachineState(machine.Status),
+                $"{state.Hours(machine):0.##}", next, person, machine.Manufacturer, machine.Year.ToString(),
+                machine.Serial, machine.Commissioned.ToString("dd.MM.yyyy"), lastDate ?? "—"], status: machine.Status);
+            var passport = MachinePassportPage.Action(machine.Inventory, () => vm.OpenPassport(machine.Id));
+            passport.Style = (Style)Application.Current!.Resources["Secondary"];
+            SemanticProperties.SetHint(passport, "Открыть паспорт машины");
+            row.Add(passport, 0, 0);
             rows.Children.Add(row);
         }
         if (machineRows.Length == 0) rows.Children.Add(new Label { Text = "По заданным фильтрам техника не найдена.", Margin = 12 });
@@ -131,12 +134,13 @@ public sealed class FleetRegistryPage : ContentPage
         foreach (var width in widths) row.ColumnDefinitions.Add(new ColumnDefinition(width));
         for (int i = 0; i < cells.Length; i++)
         {
+            if (i == 0 && !header) continue;
             var label = new Label { Text = string.IsNullOrWhiteSpace(cells[i]) ? "—" : cells[i], FontSize = 13,
                 Margin = new Thickness(6, 3), VerticalTextAlignment = TextAlignment.Center,
-                FontAttributes = header || i is 0 or 8 ? FontAttributes.Bold : FontAttributes.None };
-            if (i == 8 && status is MachineStatus.Repair)
+                FontAttributes = header || i is 0 or 3 ? FontAttributes.Bold : FontAttributes.None };
+            if (i == 3 && status is MachineStatus.Repair)
                 label.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#9E3029"), Color.FromArgb("#FFB0A8"));
-            if (i == 8 && status is MachineStatus.Service)
+            if (i == 3 && status is MachineStatus.Service)
                 label.SetAppThemeColor(Label.TextColorProperty, Color.FromArgb("#8A4B08"), Color.FromArgb("#FFD18A"));
             row.Add(label, i, 0);
         }

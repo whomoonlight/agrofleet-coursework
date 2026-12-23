@@ -8,6 +8,7 @@ public partial class RecordsPage : ContentPage
         InitializeComponent();
         Title = title;
         BindingContext = model = new Records(vm,title);
+        Content.BindingContext = model;
         if (title == "План ТО")
         {
             PageActions.Children.Add(MachinePassportPage.Action("Календарь", vm.OpenCalendar));
