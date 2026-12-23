@@ -4,7 +4,21 @@
        Shell.BackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}" Shell.ForegroundColor="{AppThemeBinding Light=#1D3329, Dark=#E0EEE7}" Shell.TitleColor="{AppThemeBinding Light=#1D3329, Dark=#E0EEE7}"
        Shell.TabBarBackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}" Shell.TabBarTitleColor="{AppThemeBinding Light=#185641, Dark=#92E5AF}"
        Shell.TabBarUnselectedColor="{AppThemeBinding Light=#52675D, Dark=#ABC6B9}">
-  <TabBar>
+  <Shell.Resources>
+    <ControlTemplate x:Key="MacWorkspace">
+      <Grid RowDefinitions="Auto,*">
+        <HorizontalStackLayout Spacing="8" Padding="24,8"
+          BackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}">
+          <Button Text="Обзор" Style="{StaticResource Secondary}" CommandParameter="//workspace/dashboard" Clicked="OnWorkspaceNavigation"/>
+          <Button Text="Техника" Style="{StaticResource Secondary}" CommandParameter="//workspace/equipment" Clicked="OnWorkspaceNavigation"/>
+          <Button Text="План ТО" Style="{StaticResource Secondary}" CommandParameter="//workspace/maintenance" Clicked="OnWorkspaceNavigation"/>
+          <Button Text="Разделы" Style="{StaticResource Secondary}" CommandParameter="//workspace/modules" Clicked="OnWorkspaceNavigation"/>
+        </HorizontalStackLayout>
+        <ContentPresenter Grid.Row="1"/>
+      </Grid>
+    </ControlTemplate>
+  </Shell.Resources>
+  <TabBar Route="workspace">
     <ShellContent x:Name="Summary" Title="Обзор" Route="dashboard"/>
     <ShellContent x:Name="Fleet" Title="Техника" Route="equipment"/>
     <ShellContent x:Name="Maintenance" Title="ТО" Route="maintenance"/>
