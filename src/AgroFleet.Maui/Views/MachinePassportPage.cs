@@ -7,10 +7,30 @@ namespace AgroFleet.Maui.Views;
 
 public sealed class MachinePassportPage : ContentPage
 {
+    private readonly Workspace vm;
+    private readonly Guid id;
+
     public MachinePassportPage(Workspace vm, Machine machine)
     {
-        Title="Паспорт техники";
-        var id=machine.Id;
+        this.vm = vm;
+        id = machine.Id;
+        Title = "Паспорт техники";
+        Render(machine);
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        try
+        {
+            await vm.Refresh();
+            if (vm.State.Machines.Find(x => x.Id == id) is Machine machine) Render(machine);
+        }
+        catch (Exception e) { await DisplayAlertAsync("AgroFleet", Workspace.Explain(e), "Закрыть"); }
+    }
+
+    private void Render(Machine machine)
+    {
         var state=vm.State;
         var body=new VerticalStackLayout { Padding=20, Spacing=10 };
         body.Children.Add(new Label { Text=$"{machine.Inventory} · {machine.Model}",FontSize=26,FontAttributes=FontAttributes.Bold });
@@ -19,6 +39,27 @@ public sealed class MachinePassportPage : ContentPage
             $"Ввод в эксплуатацию {machine.Commissioned:dd.MM.yyyy}\nМесто хранения {Value(machine.Location)}\n" +
             $"Ответственный {state.Employees.Find(x=>x.Id==machine.EmployeeId)?.Name ?? "—"}\n" +
             $"Наработка {state.Hours(machine):0.##} мч, пробег {state.Kilometers(machine):0.##} км" });
+        body.Children.Add(new Label { Text=$"Состояние: {Workspace.MachineState(machine.Status)}",
+            FontSize=16,FontAttributes=FontAttributes.Bold });
+        if (machine.Status != MachineStatus.Archived)
+        {
+            var actions = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+            AddAction("Внести наработку", () => vm.RecordHours(id));
+            AddAction("Создать ремонт", () => vm.ReportDefect(id));
+            if (vm.CanManage)
+            {
+                AddAction("Запланировать ТО", () => vm.ManualWork(id));
+                AddAction("Записать заправку", () => vm.RecordFuel(id));
+                AddAction("Изменить или архивировать", () => vm.MachineActions(id));
+            }
+            body.Children.Add(actions);
+            void AddAction(string title, Func<Task> command)
+            {
+                var button = Action(title, command);
+                button.Margin = new Thickness(0, 0, 8, 8);
+                actions.Children.Add(button);
+            }
+        }
         AddHeading(body,"Характеристики");
         body.Children.Add(new Label { Text=Value(machine.Specifications) });
         if (!string.IsNullOrWhiteSpace(machine.Notes)) body.Children.Add(new Label { Text=machine.Notes });
@@ -41,6 +82,17 @@ public sealed class MachinePassportPage : ContentPage
             .Select(x=>$"{x.Title} · {(x.Completed is DateOnly day ? $"выполнено {day:dd.MM.yyyy}" : "в плане или истории")}"));
         AddHistory("Ремонты",state.Repairs.Where(x=>x.MachineId==id).OrderByDescending(x=>x.Opened)
             .Select(x=>$"{x.Opened:dd.MM.yyyy} · {x.Description}"));
+        var workIds = state.Work.Where(x => x.MachineId == id).Select(x => x.Id).ToHashSet();
+        var repairIds = state.Repairs.Where(x => x.MachineId == id).Select(x => x.Id).ToHashSet();
+        AddHistory("Запчасти", state.Stock.Where(x => x.Delta < 0 && (x.WorkId is Guid work && workIds.Contains(work) ||
+                x.RepairId is Guid repair && repairIds.Contains(repair))).OrderByDescending(x => x.Day)
+            .Select(x => $"{x.Day:dd.MM.yyyy} · {state.Parts.Find(p => p.Id == x.PartId)?.Name} · {-x.Delta}"));
+        AddHistory("Заправки", state.Expenses.Where(x => x.MachineId == id && x.FuelLiters > 0).OrderByDescending(x => x.Day)
+            .Select(x => $"{x.Day:dd.MM.yyyy} · {x.FuelKind ?? x.Category} · {x.FuelLiters:0.##} л · {x.Amount / 100m:N2} ₽"));
+        var shifts = state.Usage.Where(x => x.MachineId == id).ToArray();
+        var consumption = FuelAccounting.ConsumptionPerHour(shifts.Sum(x => x.FuelLiters), shifts.Sum(x => x.EndHours - x.StartHours));
+        body.Children.Add(new Label { Text = consumption is decimal rate
+            ? $"Расход по сменам: {rate:0.##} л/мч" : "Расход на моточас появится после записи смен." });
         var costs=Analytics.CostEntries(state).Where(x=>x.Machine==id).Sum(x=>x.Kopecks);
         AddHeading(body,"Эксплуатационные затраты");
         body.Children.Add(new Label { Text=$"{costs/100m:N2} ₽ по доступной истории" });
@@ -49,9 +101,18 @@ public sealed class MachinePassportPage : ContentPage
         void AddHistory(string label,IEnumerable<string> history)
         {
             AddHeading(body,label);
-            var records=history.Take(4).ToArray();
-            foreach (var line in records) body.Children.Add(new Label { Text=line });
+            var records=history.ToArray();
+            foreach (var line in records.Take(5)) body.Children.Add(new Label { Text=line });
             if (records.Length==0) body.Children.Add(new Label { Text="Записей пока нет." });
+            if (records.Length > 5)
+                body.Children.Add(Action($"Вся история ({records.Length})", async () =>
+                {
+                    var entries = new VerticalStackLayout { Padding = 20, Spacing = 8 };
+                    foreach (var line in records) entries.Children.Add(new Label { Text = line });
+                    var page = new ContentPage { Title = label, Content = new ScrollView { Content = entries } };
+                    Shell.SetNavBarIsVisible(page, true);
+                    await Shell.Current.Navigation.PushAsync(page);
+                }));
         }
     }
 

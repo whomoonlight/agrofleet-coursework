@@ -1,24 +1,51 @@
 <Shell xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
        xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
        x:Class="AgroFleet.Maui.AppShell" FlyoutBehavior="Disabled"
-       Shell.BackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}" Shell.ForegroundColor="{AppThemeBinding Light=#1D3329, Dark=#E0EEE7}" Shell.TitleColor="{AppThemeBinding Light=#1D3329, Dark=#E0EEE7}"
-       Shell.TabBarBackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}" Shell.TabBarTitleColor="{AppThemeBinding Light=#185641, Dark=#92E5AF}"
+       Shell.BackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}"
+       Shell.ForegroundColor="{AppThemeBinding Light=#1D3329, Dark=#E0EEE7}"
+       Shell.TitleColor="{AppThemeBinding Light=#1D3329, Dark=#E0EEE7}"
+       Shell.TabBarBackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}"
+       Shell.TabBarTitleColor="{AppThemeBinding Light=#185641, Dark=#92E5AF}"
        Shell.TabBarUnselectedColor="{AppThemeBinding Light=#52675D, Dark=#ABC6B9}">
   <Shell.Resources>
+    <Style x:Key="WorkspaceLink" TargetType="Button">
+      <Setter Property="HorizontalOptions" Value="Fill"/>
+      <Setter Property="BackgroundColor" Value="#19392F"/>
+      <Setter Property="TextColor" Value="#F3F8F5"/>
+      <Setter Property="MinimumHeightRequest" Value="36"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="6,3"/>
+    </Style>
     <ControlTemplate x:Key="MacWorkspace">
-      <Grid RowDefinitions="Auto,*">
-        <HorizontalStackLayout Spacing="8" Padding="24,8"
-          BackgroundColor="{AppThemeBinding Light=#F1F4EE, Dark=#101D17}">
-          <Button Text="Обзор" Style="{StaticResource Secondary}" CommandParameter="//workspace/dashboard" Clicked="OnWorkspaceNavigation"/>
-          <Button Text="Техника" Style="{StaticResource Secondary}" CommandParameter="//workspace/equipment" Clicked="OnWorkspaceNavigation"/>
-          <Button Text="План ТО" Style="{StaticResource Secondary}" CommandParameter="//workspace/maintenance" Clicked="OnWorkspaceNavigation"/>
-          <Button Text="Разделы" Style="{StaticResource Secondary}" CommandParameter="//workspace/modules" Clicked="OnWorkspaceNavigation"/>
-        </HorizontalStackLayout>
-        <ContentPresenter Grid.Row="1"/>
+      <Grid ColumnDefinitions="174,*" RowDefinitions="Auto,*">
+        <ScrollView Grid.RowSpan="2" BackgroundColor="#15332A">
+          <VerticalStackLayout Padding="11,17,11,11" Spacing="4">
+            <Label Text="AgroFleet" FontSize="23" TextColor="White" FontAttributes="Bold" Margin="4,0,0,8"/>
+            <Button Text="Обзор" Style="{StaticResource WorkspaceLink}" CommandParameter="dashboard" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="Техника" Style="{StaticResource WorkspaceLink}" CommandParameter="equipment" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="План ТО" Style="{StaticResource WorkspaceLink}" CommandParameter="maintenance" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="Ремонт" Style="{StaticResource WorkspaceLink}" CommandParameter="repairs" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="Склад" Style="{StaticResource WorkspaceLink}" CommandParameter="stock" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="ГСМ" Style="{StaticResource WorkspaceLink}" CommandParameter="fuel" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="Сотрудники" Style="{StaticResource WorkspaceLink}" CommandParameter="staff" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="Аналитика" Style="{StaticResource WorkspaceLink}" CommandParameter="analytics" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="Отчёты" Style="{StaticResource WorkspaceLink}" CommandParameter="reports" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="Настройки" Style="{StaticResource WorkspaceLink}" CommandParameter="settings" Clicked="OnWorkspaceNavigation"/>
+            <Button Text="Другие операции" Style="{StaticResource WorkspaceLink}" CommandParameter="modules" Clicked="OnWorkspaceNavigation"/>
+          </VerticalStackLayout>
+        </ScrollView>
+        <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="18,7"
+              BackgroundColor="{AppThemeBinding Light=#E8F0EA, Dark=#213C30}">
+          <Label Text="{TemplateBinding Title}" FontAttributes="Bold" VerticalTextAlignment="Center"/>
+          <SearchBar Grid.Column="1" Placeholder="Найти машину" MaximumWidthRequest="420" SearchButtonPressed="OnSearch"/>
+          <Button Grid.Column="2" Text="Уведомления" Style="{StaticResource Secondary}" Clicked="OnNotifications"/>
+        </Grid>
+        <ContentPresenter Grid.Column="1" Grid.Row="1"/>
       </Grid>
     </ControlTemplate>
   </Shell.Resources>
-  <TabBar Route="workspace">
+  <TabBar x:Name="WorkspaceTabs" Route="workspace">
     <ShellContent x:Name="Summary" Title="Обзор" Route="dashboard"/>
     <ShellContent x:Name="Fleet" Title="Техника" Route="equipment"/>
     <ShellContent x:Name="Maintenance" Title="ТО" Route="maintenance"/>

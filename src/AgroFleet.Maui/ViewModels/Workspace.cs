@@ -112,7 +112,7 @@ public sealed class Workspace(FleetClient client)
     private string Person(Guid? id) => State.Employees.FirstOrDefault(x => x.Id == id)?.Name ?? "Не назначен";
     private static string Rub(long n) => $"{n / 100m:N2} ₽";
     private static string Date(DateOnly? d) => d?.ToString("dd.MM.yyyy") ?? "—";
-    private static string MachineState(MachineStatus state) => state switch
+    public static string MachineState(MachineStatus state) => state switch
     {
         MachineStatus.Ready => "Исправна", MachineStatus.Service => "На ТО", MachineStatus.Repair => "В ремонте", _ => "Архив"
     };
@@ -135,7 +135,8 @@ public sealed class Workspace(FleetClient client)
                 {
                     "Открытые" => w.Work.Status is WorkStatus.Scheduled or WorkStatus.InProgress,
                     "Выполненные" => w.Work.Status == WorkStatus.Completed,
-                    "Просроченные" => w.Plan?.Urgency is Urgency.Overdue or Urgency.Due && w.Work.Status is WorkStatus.Scheduled or WorkStatus.InProgress,
+                    "Просроченные" => w.Plan?.Urgency == Urgency.Overdue,
+                    "Ближайшие" => w.Plan?.Urgency is Urgency.Due or Urgency.Approaching,
                     _ => true
                 }).Select(w => Card(w.Work.Title,
                 $"{w.Machine}\nНазначено {Date(w.Work.Assigned)} · прогноз {Date(w.Plan?.Forecast)}\nРегламент {Date(w.Plan?.CalendarLimit)} · предел {w.Plan?.HourLimit?.ToString("0.##") ?? "—"} мч",
@@ -145,8 +146,16 @@ public sealed class Workspace(FleetClient client)
                 "",()=>EditUsage(x.MachineId,x))).ToList(),
             "Регламенты" => State.Rules.Select(x => Card(x.Name,$"{x.Category} {x.Model}\n{x.Hours} мч · {x.Kilometers} км · {x.Days} дн.\n{x.Source}",
                 Rub(x.PlannedCost), client.CanManage ? () => EditRule(x) : null)).ToList(),
-            "Ремонт" => State.Repairs.OrderByDescending(x => x.Opened).Select(x => Card($"{MachineName(x.MachineId)} · {x.Description}",
-                $"{Date(x.Opened)} · {Person(x.EmployeeId)}",RepairState(x.Status),
+            "Ремонт" => State.Repairs.Where(x => filter switch
+                {
+                    "Активные" => x.Active,
+                    "Завершённые" => x.Status == RepairStatus.Closed,
+                    "Отменённые" => x.Status == RepairStatus.Cancelled,
+                    _ => true
+                }).OrderByDescending(x => x.Severity).ThenByDescending(x => x.Opened)
+                .Select(x => Card($"{MachineName(x.MachineId)} · {x.Description}",
+                $"Открыт {Date(x.Opened)} · начат {Date(x.Started)} · завершён {Date(x.Closed)}\n{Person(x.EmployeeId)} · {Rub(x.Cost)}",
+                RepairState(x.Status),
                 ()=>RepairActions(x.Id))).ToList(),
             "Складские операции" => State.Stock.OrderByDescending(x=>x.Day).Select(x=>Card(x.Kind,
                 $"{State.Parts.Find(p=>p.Id==x.PartId)?.Name} · {Date(x.Day)} · изменение {x.Delta:+#;-#;0}",
@@ -184,7 +193,11 @@ public sealed class Workspace(FleetClient client)
         _ => Task.CompletedTask
     };
 
-    private async Task MachineActions(Guid id)
+    public Task RecordHours(Guid id) => EditUsage(id);
+    public Task ReportDefect(Guid id) => EditRepair(id);
+    public Task RecordFuel(Guid? id = null) => EnterFuel(id);
+
+    public async Task MachineActions(Guid id)
     {
         var m = State.Machines.First(x => x.Id == id);
         var choices = m.Status == MachineStatus.Archived ? new[] { "Паспорт" } : client.CanManage
@@ -258,9 +271,9 @@ public sealed class Workspace(FleetClient client)
                 km.OptionalDecimal(),days.OptionalInt(),month.OptionalInt(),day.OptionalInt(),list.Value(),price.Money(),source.Value(),minutes.Int())));
     }
 
-    public Task ManualWork()
+    public Task ManualWork(Guid? id = null)
     {
-        var machine=Field.Select("Техника",Machines);
+        var machine=Field.Select("Техника",Machines,id);
         var who=Field.Select("Исполнитель",People,optional:true);
         Field title=new("Работа"), date=new("Назначенная дата",Today.ToString("yyyy-MM-dd")), note=new("Комментарий"),
             start=new("Начало, ЧЧ:ММ","08:00"), minutes=new("Плановая длительность, мин","60");
@@ -320,6 +333,18 @@ public sealed class Workspace(FleetClient client)
                 await ShowForm("Отмена ТО",[why],()=>Commit("work.status",new StatusChange(id,"Cancelled",why.Value())));
                 break;
         }
+    }
+
+    public async Task OpenRepair(Guid id)
+    {
+        await Refresh();
+        await RepairActions(id);
+    }
+
+    public async Task OpenPart(Guid id)
+    {
+        await Refresh();
+        await PartActions(id);
     }
 
     private async Task RepairActions(Guid id)
@@ -437,6 +462,24 @@ public sealed class Workspace(FleetClient client)
         Field n=new("Название поставщика",old?.Name), contact=new("Контакты",old?.Contact);
         return ShowForm("Поставщик",[n,contact],()=>Commit("supplier.save",new Supplier(old?.Id ?? Guid.NewGuid(),n.Value(),contact.Value())));
     }
+    private Task EnterFuel(Guid? id)
+    {
+        var machine = Field.Select("Техника", Machines, id);
+        var selected = State.Machines.Find(x => x.Id == machine.OptionalId());
+        var employee = Field.Select("Ответственный", People, selected?.EmployeeId);
+        Field kind = new("Вид топлива", "Дизельное топливо"), liters = new("Литры"),
+            price = new("Цена за литр, ₽"), meter = new("Текущая наработка, мч", selected is null ? null : State.Hours(selected).ToString()),
+            date = new("Дата заправки, ГГГГ-ММ-ДД", Today.ToString("yyyy-MM-dd"));
+        return ShowForm("Регистрация заправки", [machine, date, kind, liters, price, meter, employee], () =>
+        {
+            var volume = liters.Decimal();
+            var unitPrice = price.Money();
+            var amount = FuelAccounting.Amount(volume, unitPrice);
+            return Commit("expense.add", new Expense(Guid.NewGuid(), machine.Id(), date.Date(), "Топливо",
+                amount, volume, kind.Value(), unitPrice, meter.OptionalDecimal(), employee.Id()));
+        });
+    }
+
     private Task EnterExpense()
     {
         var m=Field.Select("Техника",Machines);

@@ -56,6 +56,7 @@ public sealed class FleetDb(DbContextOptions<FleetDb> options) : DbContext(optio
         b.Entity<Reservation>().HasOne<Part>().WithMany().HasForeignKey(x => x.PartId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Reservation>().HasOne<Work>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.NoAction);
         b.Entity<Expense>().HasOne<Machine>().WithMany().HasForeignKey(x => x.MachineId).OnDelete(DeleteBehavior.NoAction);
+        b.Entity<Expense>().HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.NoAction);
         if (Database.IsNpgsql())
         {
             b.Entity<Usage>().Property(x => x.Start).HasColumnType("timestamp without time zone");

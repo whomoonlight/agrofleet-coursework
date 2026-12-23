@@ -180,10 +180,23 @@ public sealed class FleetOperations
                 Replace(f.Suppliers, supplier, x => x.Id); break;
             case "expense.add":
                 var e = Read<Expense>(op);
-                FindMachine(f, e.MachineId);
+                var expenseMachine = FindMachine(f, e.MachineId);
                 Required(e.Category, "Тип расхода", 90);
                 Require(e.Day <= op.Day && e.Amount >= 0 && e.FuelLiters >= 0 && (e.Amount > 0 || e.FuelLiters > 0) &&
                     !f.Expenses.Any(x => x.Id == e.Id), "Проверьте расход и дату операции.");
+                if (e.FuelKind is not null || e.FuelUnitPrice is not null || e.MeterHours is not null || e.EmployeeId is not null)
+                {
+                    Require(expenseMachine.Status != MachineStatus.Archived, "Для архивной техники заправки закрыты.");
+                    Require(e.Day >= expenseMachine.Commissioned, "Заправка раньше ввода техники в эксплуатацию.");
+                    if (e.EmployeeId is not Guid employeeId || e.FuelUnitPrice is not long unitPrice || e.FuelKind is not string fuelKind)
+                        throw new RuleViolation("Укажите вид ГСМ, цену за литр и сотрудника.");
+                    Get(f.Employees, employeeId, x => x.Id, "Сотрудник");
+                    var amount = FuelAccounting.Amount(e.FuelLiters, unitPrice);
+                    Require(e.MeterHours is null or >= 0 && e.Amount == amount,
+                        "Проверьте наработку и расчёт стоимости заправки.");
+                    e = e with { FuelKind = fuelKind.Trim(), Category = "Топливо" };
+                    Required(e.FuelKind, "Вид ГСМ", 60);
+                }
                 f.Expenses.Add(e); break;
             case "plan.refresh":
                 foreach (var machine in f.Machines.Where(m => m.Status != MachineStatus.Archived)) PlanFor(f, machine, op.Day);

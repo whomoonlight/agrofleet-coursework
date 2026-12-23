@@ -1,46 +1,99 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui" xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-             xmlns:vm="clr-namespace:AgroFleet.Maui.ViewModels" x:Class="AgroFleet.Maui.Views.DashboardPage"
-             x:DataType="vm:Dashboard" Shell.NavBarIsVisible="False">
-  <ScrollView>
-    <VerticalStackLayout Padding="{OnPlatform Android='16,18', MacCatalyst='32,24'}" Spacing="16">
-      <Border BackgroundColor="#163D30" StrokeThickness="0" StrokeShape="RoundRectangle 16" Padding="18">
-        <VerticalStackLayout Spacing="5">
-          <Label Text="AgroFleet" TextColor="#DBF5AC" FontSize="16" FontAttributes="Bold"/>
-          <Label Text="Обзор парка" TextColor="White" FontSize="31" FontAttributes="Bold"/>
-          <Label Text="{Binding Mode}" TextColor="#DFEFE6"/>
-          <Button Text="Обновить показатели" Command="{Binding RefreshCommand}" HorizontalOptions="Start" Margin="0,8,0,0"/>
-        </VerticalStackLayout>
-      </Border>
-      <Label Text="{Binding Status}" TextColor="{AppThemeBinding Light=#9B2721, Dark=#FFA8A3}"/>
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-        <FlexLayout Grid.ColumnSpan="2" Wrap="Wrap" BindableLayout.ItemsSource="{Binding Metrics}" JustifyContent="SpaceBetween">
-          <BindableLayout.ItemTemplate>
-            <DataTemplate x:DataType="vm:Metric">
-              <Border FlexLayout.Basis="48%" Margin="0,0,0,10" Padding="12" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}" Stroke="{AppThemeBinding Light=#CCDAD0, Dark=#395346}" StrokeShape="RoundRectangle 12">
-                <VerticalStackLayout Spacing="5">
-                  <Label Text="{Binding Label}" Style="{StaticResource MutedText}" FontAttributes="Bold" FontSize="11"/>
-                  <Label Text="{Binding Value}" FontSize="24" FontAttributes="Bold"/>
-                  <Label Text="{Binding Detail}" Style="{StaticResource MutedText}"/>
-                </VerticalStackLayout>
-              </Border>
-            </DataTemplate>
-          </BindableLayout.ItemTemplate>
-        </FlexLayout>
+             xmlns:vm="clr-namespace:AgroFleet.Maui.ViewModels" xmlns:views="clr-namespace:AgroFleet.Maui.Views"
+             x:Class="AgroFleet.Maui.Views.DashboardPage" x:DataType="vm:Dashboard" Shell.NavBarIsVisible="False">
+  <ContentPage.Resources>
+    <Style x:Key="DashboardPanel" TargetType="Border">
+      <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}"/>
+      <Setter Property="Stroke" Value="{AppThemeBinding Light=#CAD8CF, Dark=#395346}"/>
+      <Setter Property="StrokeShape" Value="RoundRectangle 5"/>
+      <Setter Property="Padding" Value="10"/>
+    </Style>
+    <DataTemplate x:Key="BarRow" x:DataType="vm:ChartBar">
+      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="3">
+        <Label Text="{Binding Label}" Style="{StaticResource MutedText}"/>
+        <Label Grid.Column="1" Text="{Binding Value}" FontAttributes="Bold"/>
+        <BoxView Grid.Row="1" Grid.ColumnSpan="2" WidthRequest="{Binding Width}" HeightRequest="5"
+                 HorizontalOptions="Start" Color="#338275" Margin="0,1,0,5"/>
       </Grid>
-      <Label Text="Приоритетные работы" FontAttributes="Bold" FontSize="22"/>
-      <VerticalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding Notices}">
+    </DataTemplate>
+  </ContentPage.Resources>
+  <ScrollView>
+    <VerticalStackLayout Padding="{OnPlatform Android='15,14', MacCatalyst='22,16'}" Spacing="12">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
+        <VerticalStackLayout Spacing="3">
+          <Label Text="Обзор парка" FontSize="26" FontAttributes="Bold"/>
+          <Label Text="{Binding Mode}" Style="{StaticResource MutedText}"/>
+        </VerticalStackLayout>
+        <Button Grid.Column="1" Text="Обновить" Command="{Binding RefreshCommand}" Style="{StaticResource Secondary}"/>
+      </Grid>
+      <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Metrics}" JustifyContent="SpaceBetween">
         <BindableLayout.ItemTemplate>
           <DataTemplate x:DataType="vm:Metric">
-            <Border Padding="12" BackgroundColor="{AppThemeBinding Light=#FFFFFF, Dark=#1B2B23}" Stroke="{AppThemeBinding Light=#CCDAD0, Dark=#395346}" StrokeShape="RoundRectangle 11">
-              <VerticalStackLayout Spacing="3">
-                <Label Text="{Binding Label}" FontAttributes="Bold"/>
-                <Label Text="{Binding Value}"/>
-                <Label Text="{Binding Detail}" TextColor="{AppThemeBinding Light=#185641, Dark=#26684A}"/>
-              </VerticalStackLayout>
+            <Border Style="{StaticResource DashboardPanel}" FlexLayout.Basis="{OnPlatform Android='49%', MacCatalyst='24%'}" Margin="0,0,0,5">
+              <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding Action}"/></Border.GestureRecognizers>
+              <Grid ColumnDefinitions="4,*" ColumnSpacing="7">
+                <BoxView Color="{Binding Accent}" WidthRequest="4"/>
+                <VerticalStackLayout Grid.Column="1" Spacing="3">
+                  <Label Text="{Binding Label}" Style="{StaticResource MutedText}"/>
+                  <Label Text="{Binding Value}" FontSize="22" FontAttributes="Bold"/>
+                  <Label Text="{Binding Detail}" FontSize="11"/>
+                </VerticalStackLayout>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </BindableLayout.ItemTemplate>
+      </FlexLayout>
+      <Label Text="Требуют внимания" FontAttributes="Bold" FontSize="20"/>
+      <Label Text="{Binding Status}" TextColor="{AppThemeBinding Light=#77432A, Dark=#FFC2A2}"/>
+      <VerticalStackLayout Spacing="4" BindableLayout.ItemsSource="{Binding Notices}">
+        <BindableLayout.ItemTemplate>
+          <DataTemplate x:DataType="vm:Metric">
+            <Border Style="{StaticResource DashboardPanel}">
+              <Grid ColumnDefinitions="4,*,Auto" ColumnSpacing="9">
+                <BoxView Color="{Binding Accent}"/>
+                <VerticalStackLayout Grid.Column="1" Spacing="2">
+                  <Label Text="{Binding Label}" FontAttributes="Bold"/>
+                  <Label Text="{Binding Value}" Style="{StaticResource MutedText}"/>
+                  <Label Text="{Binding Detail}" Style="{StaticResource MutedText}"/>
+                </VerticalStackLayout>
+                <Button Grid.Column="2" Text="Открыть" Command="{Binding Action}" Style="{StaticResource Secondary}"/>
+              </Grid>
             </Border>
           </DataTemplate>
         </BindableLayout.ItemTemplate>
       </VerticalStackLayout>
+      <FlexLayout Wrap="Wrap" JustifyContent="SpaceBetween" AlignItems="Start">
+        <Border Style="{StaticResource DashboardPanel}" Margin="0,0,0,8" FlexLayout.Basis="{OnPlatform Android='100%', MacCatalyst='49%'}">
+          <VerticalStackLayout Spacing="5">
+            <Label Text="Состояние парка" FontSize="17" FontAttributes="Bold"/>
+            <views:FleetDonut Segments="{Binding Slices}" HeightRequest="120"/>
+            <Label Text="● Исправны" TextColor="{AppThemeBinding Light=#185641, Dark=#94D9AF}"/>
+            <Label Text="● В ремонте" TextColor="{AppThemeBinding Light=#9E3029, Dark=#FFB0A8}"/>
+            <Label Text="● На ТО" TextColor="{AppThemeBinding Light=#8A4B08, Dark=#FFD18A}"/>
+          </VerticalStackLayout>
+        </Border>
+        <Border Style="{StaticResource DashboardPanel}" Margin="0,0,0,8" FlexLayout.Basis="{OnPlatform Android='100%', MacCatalyst='49%'}">
+          <VerticalStackLayout Spacing="5">
+            <Label Text="Расходы по месяцам" FontSize="17" FontAttributes="Bold"/>
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding MonthlyCosts}" BindableLayout.ItemTemplate="{StaticResource BarRow}"
+                                 BindableLayout.EmptyView="За период расходов нет."/>
+          </VerticalStackLayout>
+        </Border>
+        <Border Style="{StaticResource DashboardPanel}" FlexLayout.Basis="{OnPlatform Android='100%', MacCatalyst='49%'}" Margin="0,0,0,8">
+          <VerticalStackLayout Spacing="5">
+            <Label Text="Категории расходов" FontSize="17" FontAttributes="Bold"/>
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding CostCategories}" BindableLayout.ItemTemplate="{StaticResource BarRow}"
+                                 BindableLayout.EmptyView="За период расходов нет."/>
+          </VerticalStackLayout>
+        </Border>
+        <Border Style="{StaticResource DashboardPanel}" FlexLayout.Basis="{OnPlatform Android='100%', MacCatalyst='49%'}" Margin="0,0,0,8">
+          <VerticalStackLayout Spacing="5">
+            <Label Text="Наибольший учтённый простой" FontSize="17" FontAttributes="Bold"/>
+            <VerticalStackLayout BindableLayout.ItemsSource="{Binding Downtime}" BindableLayout.ItemTemplate="{StaticResource BarRow}"
+                                 BindableLayout.EmptyView="За период нет зарегистрированных простоев."/>
+          </VerticalStackLayout>
+        </Border>
+      </FlexLayout>
     </VerticalStackLayout>
   </ScrollView>
 </ContentPage>

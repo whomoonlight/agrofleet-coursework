@@ -62,11 +62,15 @@ public static class Reports
                     .Select(x => new object?[] {x.Day,x.Machine is Guid id ? Machine(id) : "—",x.Category,x.Kopecks/100m});
                 break;
             case 6:
-                columns = ["Машина","Топливо, л","Наработка, мч","Площадь, га","Л/мч","Л/га"];
-                rows = usage.GroupBy(x => x.MachineId).Select(g =>
+                columns = ["Машина","Заправлено, л","Стоимость ГСМ, руб.","Израсходовано, л","Наработка, мч","Л/мч"];
+                var fuel = f.Expenses.Where(x => x.FuelLiters > 0 && InPeriod(x.Day)).ToLookup(x => x.MachineId);
+                var shifts = usage.ToLookup(x => x.MachineId);
+                rows = fuel.Select(x => x.Key).Union(shifts.Select(x => x.Key)).OrderBy(Machine).Select(id =>
                 {
-                    decimal fuel = g.Sum(x => x.FuelLiters), hours = g.Sum(x => x.EndHours-x.StartHours), area = g.Sum(x => x.Area);
-                    return new object?[] {Machine(g.Key),fuel,hours,area,Ratio(fuel,hours),Ratio(fuel,area)};
+                    decimal consumed = shifts[id].Sum(x => x.FuelLiters);
+                    decimal hours = shifts[id].Sum(x => x.EndHours - x.StartHours);
+                    return new object?[] { Machine(id), fuel[id].Sum(x => x.FuelLiters), fuel[id].Sum(x => x.Amount) / 100m,
+                        consumed, hours, Ratio(consumed, hours) };
                 });
                 break;
             case 7:
@@ -112,6 +116,25 @@ public static class Reports
     {
         MachineStatus.Ready => "Исправна", MachineStatus.Service => "На ТО", MachineStatus.Repair => "В ремонте", _ => "Архив"
     };
+
+    public static void WriteCsv(TextWriter writer, FleetReport report)
+    {
+        static string Escape(object? value)
+        {
+            var text = value switch
+            {
+                DateOnly day => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture) ?? "",
+                _ => value?.ToString() ?? ""
+            };
+            if (value is string && text.TrimStart() is ['=' or '+' or '-' or '@', ..]) text = "'" + text;
+            return "\"" + text.Replace("\"", "\"\"") + "\"";
+        }
+
+        writer.WriteLine(string.Join(';', report.Columns.Select(Escape)));
+        foreach (var row in report.Rows)
+            writer.WriteLine(string.Join(';', row.Select(Escape)));
+    }
 
     public static void WriteXlsx(Stream target, FleetReport report, string organization, DateOnly first, DateOnly last, DateOnly generated)
     {

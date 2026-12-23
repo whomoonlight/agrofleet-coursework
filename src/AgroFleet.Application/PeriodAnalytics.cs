@@ -11,20 +11,21 @@ public sealed record PeriodSummary(decimal Fuel,decimal Hours,decimal Area,long 
 
 public static class PeriodAnalytics
 {
-    public static PeriodSummary Calculate(Fleet f,DateOnly from,DateOnly to,DateOnly today)
+    public static PeriodSummary Calculate(Fleet f,DateOnly from,DateOnly to,DateOnly today, IReadOnlySet<Guid>? machineIds = null)
     {
         if (from>to || to>=DateOnly.MaxValue) throw new RuleViolation("Проверьте границы периода.");
         var final=to<today ? to : today;
         bool InPeriod(DateOnly day)=>day>=from && day<=final;
-        var usage=f.Usage.Where(x=>InPeriod(DateOnly.FromDateTime(x.End))).ToArray();
+        bool Selected(Guid id) => machineIds is null || machineIds.Contains(id);
+        var usage=f.Usage.Where(x=>Selected(x.MachineId) && InPeriod(DateOnly.FromDateTime(x.End))).ToArray();
         decimal fuel=usage.Sum(u=>u.FuelLiters), hours=usage.Sum(u=>u.EndHours-u.StartHours), area=usage.Sum(u=>u.Area);
-        var costs=Analytics.CostEntries(f).Where(x=>InPeriod(x.Day)).ToArray();
+        var costs=Analytics.CostEntries(f).Where(x=>InPeriod(x.Day) && (machineIds is null || x.Machine is Guid id && Selected(id))).ToArray();
         long total=costs.Sum(x=>x.Kopecks);
-        var works=f.Work.Where(w=>w.Completed is DateOnly date && InPeriod(date) && w.Status==WorkStatus.Completed).ToArray();
-        var repairCount=f.Repairs.Count(r=>InPeriod(r.Opened));
-        var active=f.Machines.Where(x=>x.Status!=MachineStatus.Archived && x.Commissioned<=final).ToArray();
+        var works=f.Work.Where(w=>Selected(w.MachineId) && w.Completed is DateOnly date && InPeriod(date) && w.Status==WorkStatus.Completed).ToArray();
+        var repairCount=f.Repairs.Count(r=>Selected(r.MachineId) && InPeriod(r.Opened));
+        var active=f.Machines.Where(x=>Selected(x.Id) && x.Status!=MachineStatus.Archived && x.Commissioned<=final).ToArray();
         decimal denominator=active.Sum(m=>final>=from ? 24m*(final.DayNumber-Math.Max(from.DayNumber,m.Commissioned.DayNumber)+1) : 0);
-        var outages=f.Repairs.Where(r=>r.Status!=RepairStatus.Cancelled && r.Started.HasValue && r.Started<=final &&
+        var outages=f.Repairs.Where(r=>Selected(r.MachineId) && r.Status!=RepairStatus.Cancelled && r.Started.HasValue && r.Started<=final &&
             (r.Closed ?? today)>=from).GroupBy(x=>x.MachineId).ToDictionary(x=>x.Key,x=>x.ToArray());
         var idleHours=active.Sum(machine=>outages.TryGetValue(machine.Id,out var orders) ?
             Idle(orders,from>machine.Commissioned?from:machine.Commissioned,final,today) : 0m);
@@ -32,8 +33,8 @@ public static class PeriodAnalytics
         var toIds=f.Machines.ToDictionary(x=>x.Id);
         long estimated=works.Sum(w=>w.PlannedCost ?? f.Rules.Find(r=>r.Id==w.RuleId)?.PlannedCost ?? 0L);
         long workParts=f.Stock.Where(s=>s.Delta<0 && s.WorkId.HasValue && works.Any(w=>w.Id==s.WorkId)).Sum(s=>s.Cost);
-        return new(fuel,hours,area,total,Divide(fuel,hours),Divide(fuel,area),Divide(total/100m,hours),Divide(total/100m,area),
-            works.Length,Analytics.WorkPlan(f,today).Count(x=>x.Plan?.Urgency==Urgency.Overdue),
+        return new(fuel,hours,area,total,FuelAccounting.ConsumptionPerHour(fuel,hours),Divide(fuel,area),Divide(total/100m,hours),Divide(total/100m,area),
+            works.Length,Analytics.WorkPlan(f,today).Count(x=>Selected(x.Work.MachineId) && x.Plan?.Urgency==Urgency.Overdue),
             repairCount,idleHours,denominator>0 && outages.Count>0 ? Divide(denominator-idleHours,denominator) : null,
             f.Policy.DowntimeKopecksPerHour>0 ? checked((long)Math.Round(idleHours*f.Policy.DowntimeKopecksPerHour)) : null,
             estimated,works.Sum(w=>w.Cost)+workParts,Divide(scheduling.Count(x=>x.Completed<=x.Assigned),scheduling.Length),

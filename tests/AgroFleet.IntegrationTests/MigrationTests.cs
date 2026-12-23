@@ -9,6 +9,38 @@ namespace AgroFleet.IntegrationTests;
 public sealed class MigrationTests
 {
     [Fact]
+    public async Task FuelRegistrationPersistsOnceAndRejectsMismatchedAmount()
+    {
+        var folder = Directory.CreateTempSubdirectory("agro-fuel-");
+        try
+        {
+            var today = new DateOnly(2026, 12, 16);
+            var fleet = FleetDemo.Create(today);
+            var path = Path.Combine(folder.FullName, "fuel.db");
+            var store = FleetStore.Sqlite(path);
+            await store.Initialize(fleet);
+            var employee = fleet.Employees.First();
+            var machine = fleet.Machines.First();
+            var fuel = new Expense(Guid.NewGuid(), machine.Id, today, "Топливо", FuelAccounting.Amount(12.5m, 6300),
+                12.5m, "Дизельное топливо", 6300, fleet.Hours(machine), employee.Id);
+            await Assert.ThrowsAsync<RuleViolation>(() => store.Apply(
+                FleetOperations.New(fleet, "expense.add", fuel with { Amount = 2 }, today), "Инженер", true));
+            var operation = FleetOperations.New(fleet, "expense.add", fuel, today);
+            await store.Apply(operation, "Инженер", true);
+            await store.Apply(operation, "Инженер", true);
+            var reopened = FleetStore.Sqlite(path);
+            await reopened.Initialize(null);
+            var saved = Assert.Single((await reopened.Read()).Expenses.Where(x => x.Id == fuel.Id));
+            Assert.Equal(fuel, saved);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task UpgradePreservesExistingFleetAndPersistsAttachments()
     {
         var folder = Directory.CreateTempSubdirectory("agro-migrate-");

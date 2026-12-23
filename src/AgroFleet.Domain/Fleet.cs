@@ -36,7 +36,8 @@ public sealed record Supplier(Guid Id, string Name, string Contact);
 public sealed record StockMove(Guid Id, Guid PartId, int Delta, string Kind, Guid? WorkId, Guid? RepairId,
     long Cost, DateOnly Day);
 public sealed record Reservation(Guid Id, Guid PartId, int Quantity, Guid WorkId, bool Released);
-public sealed record Expense(Guid Id, Guid MachineId, DateOnly Day, string Category, long Amount, decimal FuelLiters);
+public sealed record Expense(Guid Id, Guid MachineId, DateOnly Day, string Category, long Amount, decimal FuelLiters,
+    string? FuelKind = null, long? FuelUnitPrice = null, decimal? MeterHours = null, Guid? EmployeeId = null);
 public sealed record Attachment(Guid Id, Guid MachineId, Guid? WorkId, Guid? RepairId, string Name,
     string MimeType, DateOnly Added, byte[] Content);
 public sealed record AuditEntry(Guid Id, DateTimeOffset Time, string Actor, string Command);

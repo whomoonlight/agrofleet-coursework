@@ -38,6 +38,8 @@ public partial class ModulesPage : ContentPage
                 Shell.SetNavBarIsVisible(page,true);
                 return Shell.Current.Navigation.PushAsync(page);
             }));
+        cards.Add(Section("ГСМ", "Заправки, объём и стоимость топлива",
+            () => Shell.Current.Navigation.PushAsync(new FuelPage(vm))));
         cards.Add(Section("QR и поиск машины","Сканировать QR, загрузить изображение или найти по номеру",vm.LocateMachine));
         cards.Add(Section("Календарь ТО","Назначения и регламентные даты по месяцам", () => OpenOverview(true)));
         cards.Add(Section("Уведомления","Сроки, неисправности и минимальные остатки", () => OpenOverview(false)));
@@ -48,7 +50,8 @@ public partial class ModulesPage : ContentPage
             Shell.SetNavBarIsVisible(page,true);
             await Shell.Current.Navigation.PushAsync(page);
         }));
-        cards.Add(Section("Отчёты", "Таблицы по парку, работам и складу в XLSX и PDF", ExportReport));
+        cards.Add(Section("Отчёты", "Таблицы по парку, работам и складу в CSV, XLSX и PDF",
+            () => Shell.Current.Navigation.PushAsync(new ReportsPage(vm))));
         if (vm.CanManage) cards.Add(Section("Импорт техники", "Проверка, просмотр и загрузка CSV", Import));
         cards.Add(Section("Резервная копия", "Сохранение и восстановление учебной базы", Backup));
         cards.Add(Section("Организация", "Название в заголовке отчётов", Organization));
@@ -158,44 +161,5 @@ public partial class ModulesPage : ContentPage
             await vm.RestoreDemo(snapshot);
             await shell.DisplayAlertAsync("Резервная копия","Учебная база восстановлена.","Готово");
         }
-    }
-
-    private async Task ExportReport()
-    {
-        var shell = Shell.Current;
-        var name = await shell.DisplayActionSheetAsync("Вид отчёта","Отмена",null,Reports.Names);
-        int kind = Array.IndexOf(Reports.Names,name);
-        if (kind < 0) return;
-        var last = vm.Today;
-        var first = last.AddMonths(-6);
-        var period = await shell.DisplayPromptAsync("Начало периода","Формат ГГГГ-ММ-ДД","Продолжить","Отмена",
-            initialValue:first.ToString("yyyy-MM-dd"));
-        if (period is null) return;
-        if (!DateOnly.TryParseExact(period,"yyyy-MM-dd",out first))
-            throw new AgroFleet.Domain.RuleViolation("Введите дату в формате ГГГГ-ММ-ДД.");
-        var end = await shell.DisplayPromptAsync("Конец периода","Формат ГГГГ-ММ-ДД","Сформировать","Отмена",
-            initialValue:last.ToString("yyyy-MM-dd"));
-        if (end is null) return;
-        if (!DateOnly.TryParseExact(end,"yyyy-MM-dd",out last))
-            throw new AgroFleet.Domain.RuleViolation("Введите дату в формате ГГГГ-ММ-ДД.");
-        await vm.Refresh();
-        var report = Reports.Build(vm.State,kind,first,last,vm.Today);
-        var format = await shell.DisplayActionSheetAsync("Формат отчёта","Отмена",null,"XLSX","PDF");
-        if (format is not ("XLSX" or "PDF")) return;
-        var folder = FileSystem.CacheDirectory;
-        string organization = Preferences.Default.Get("organization", "Учебное хозяйство AgroFleet");
-        var path = Path.Combine(folder,$"AgroFleet-{vm.Today:yyyyMMdd}-{kind+1:D2}.{format.ToLowerInvariant()}");
-        await Task.Run(() =>
-        {
-            if (format == "PDF")
-                PdfReport.Save(path,report,organization,first,last,vm.Today);
-            else
-            {
-                using var stream = File.Create(path);
-                Reports.WriteXlsx(stream,report,organization,first,last,vm.Today);
-            }
-        });
-        var contentType = format == "PDF" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-        await Share.Default.RequestAsync(new ShareFileRequest(name!,new ShareFile(path,contentType)));
     }
 }
