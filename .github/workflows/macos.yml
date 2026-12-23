@@ -1,0 +1,55 @@
+name: Build AgroFleet for macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/macos.yml'
+      - 'global.json'
+      - 'Directory.Build.props'
+      - 'src/**'
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.100'
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/agrofleet-dotnet
+
+      - name: Install Mac Catalyst workload
+        run: |
+          xcodebuild -version
+          dotnet --version
+          dotnet workload install maui-maccatalyst --version 10.0.100
+
+      - name: Build and verify the app bundle
+        run: |
+          dotnet build src/AgroFleet.Maui/AgroFleet.Maui.csproj \
+            -c Debug -p:AgroTarget=net10.0-maccatalyst -r maccatalyst-arm64 \
+            -p:EnableCodeSigning=false
+          output=src/AgroFleet.Maui/bin/Debug/net10.0-maccatalyst/maccatalyst-arm64
+          app="$(find "$output" -maxdepth 1 -name '*.app' -type d -print -quit)"
+          test -n "$app"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/$executable"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/AgroFleet-macOS-arm64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AgroFleet-macOS-arm64
+          path: ${{ runner.temp }}/AgroFleet-macOS-arm64.zip
+          if-no-files-found: error
