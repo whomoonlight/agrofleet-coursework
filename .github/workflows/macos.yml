@@ -10,6 +10,7 @@ on:
         options:
           - macos-26
           - macos-15
+          - macos-26-intel
   push:
     branches: [main]
     paths:
